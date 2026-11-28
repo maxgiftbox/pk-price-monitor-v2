@@ -6,7 +6,7 @@ import type {
 } from "../types/pricing";
 import type { ConsumerVoiceDashboard, ConsumerVoiceFilters } from "../types/consumerVoice";
 import type { ProductComparisonResponse, ProductFiltersResponse } from "../types/product";
-import type { SocialDashboard, SocialFilters, SocialRatings } from "../types/socialIntelligence";
+import type { SocialDashboard, SocialFilters, SocialGtm, SocialGtmDetails, SocialRatings } from "../types/socialIntelligence";
 import type { AvailabilityDashboard } from "../types/availability";
 import type { WeeklyBrief } from "../types/weeklyBrief";
 
@@ -163,6 +163,8 @@ export const socialIntelligenceApi = {
   filters: () => request<SocialFilters>("/api/social-intelligence/filters", new URLSearchParams()),
   dashboard: (params: URLSearchParams) => request<SocialDashboard>("/api/social-intelligence/dashboard", params),
   ratings: (params: URLSearchParams) => request<SocialRatings>("/api/social-intelligence/ratings", params),
+  gtm: () => request<SocialGtm>("/api/social-intelligence/gtm", new URLSearchParams()),
+  gtmDetails: () => request<SocialGtmDetails>("/api/social-intelligence/gtm/details", new URLSearchParams()),
 };
 
 export const availabilityApi = {

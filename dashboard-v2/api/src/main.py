@@ -39,6 +39,7 @@ from src.services.response_cache import ResponseCache
 from src.services.social_intelligence import dashboard as social_intelligence_dashboard
 from src.services.social_intelligence import filters as social_intelligence_filters
 from src.services.social_intelligence import brand_ratings as social_brand_ratings
+from src.services.social_gtm import gtm_details as social_gtm_details, gtm_rows as social_gtm_rows
 from src.services.availability import dashboard as availability_dashboard
 from src.services.weekly_brief import build_weekly_brief
 
@@ -603,6 +604,20 @@ def social_intelligence_brand_ratings(
         payload["meta"] = _social_meta(snapshot)
         return payload
     return app.state.response_cache.get_or_compute(key, build_ratings)
+
+
+@app.get("/api/social-intelligence/gtm")
+def social_intelligence_gtm_rows():
+    snapshot = app.state.social_intelligence_repository.get()
+    key = _cache_key("social-intelligence-gtm", snapshot)
+    return app.state.response_cache.get_or_compute(key, lambda: {**social_gtm_rows(snapshot.data), "meta": _social_meta(snapshot)})
+
+
+@app.get("/api/social-intelligence/gtm/details")
+def social_intelligence_gtm_details():
+    snapshot = app.state.social_intelligence_repository.get()
+    key = _cache_key("social-intelligence-gtm-details", snapshot)
+    return app.state.response_cache.get_or_compute(key, lambda: social_gtm_details(snapshot.data))
 
 
 @app.get("/api/products/filters")
