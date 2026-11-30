@@ -72,3 +72,22 @@ def test_latest_completed_sunday_only_rolls_forward_on_monday():
     assert latest_completed_sunday(date(2026, 11, 30)) == date(2026, 11, 29)
     assert latest_completed_sunday(date(2026, 12, 1)) == date(2026, 11, 29)
     assert latest_completed_sunday(date(2026, 11, 29)) == date(2026, 11, 22)
+
+
+def test_historical_week_keeps_newer_completed_weeks_available():
+    consumer = pd.DataFrame([review("2026-11-02")])
+    social = pd.DataFrame([post("2026-11-02T00:00:00Z")])
+
+    result = build_weekly_brief(
+        consumer,
+        social,
+        week="2026-W45",
+        today=date(2026, 11, 30),
+    )
+
+    assert [item["iso"] for item in result["available_weeks"][:4]] == [
+        "2026-W48",
+        "2026-W47",
+        "2026-W46",
+        "2026-W45",
+    ]
