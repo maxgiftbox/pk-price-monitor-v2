@@ -46,9 +46,8 @@ def _first_sentence(value: Any, limit: int = 180) -> str:
     return sentence if len(sentence) <= limit else sentence[:limit - 1].rstrip() + "…"
 
 
-def latest_completed_saturday(today: date) -> date:
-    days_since_saturday = (today.weekday() - 5) % 7
-    return today - timedelta(days=days_since_saturday or 7)
+def latest_completed_sunday(today: date) -> date:
+    return today - timedelta(days=today.weekday() + 1)
 
 
 def _week(iso: str | None, _available_dates: pd.Series) -> tuple[str, date, date]:
@@ -56,10 +55,10 @@ def _week(iso: str | None, _available_dates: pd.Series) -> tuple[str, date, date
         match = re.fullmatch(r"(\d{4})-W(\d{2})", iso)
         if not match:
             raise ValueError("week must use YYYY-Www format")
-        end = date.fromisocalendar(int(match.group(1)), int(match.group(2)), 6)
-        return iso, end - timedelta(days=7), end
-    end = latest_completed_saturday(date.today())
-    start = end - timedelta(days=7)
+        start = date.fromisocalendar(int(match.group(1)), int(match.group(2)), 1)
+        return iso, start, start + timedelta(days=6)
+    end = latest_completed_sunday(date.today())
+    start = end - timedelta(days=6)
     year, number, _ = end.isocalendar()
     return f"{year}-W{number:02d}", start, end
 
@@ -109,8 +108,8 @@ def _topic_counts(frame: pd.DataFrame) -> dict[str, int]:
 
 def _daily(frame: pd.DataFrame, start: date) -> list[dict[str, Any]]:
     counts = Counter(pd.to_datetime(frame["created_at"], errors="coerce").dt.date.dropna())
-    average = len(frame) / 8
-    return [{"date": (start + timedelta(days=i)).isoformat(), "count": counts[start + timedelta(days=i)], "peak": bool(counts[start + timedelta(days=i)] >= average * 1.5 and counts[start + timedelta(days=i)] > 0)} for i in range(8)]
+    average = len(frame) / 7
+    return [{"date": (start + timedelta(days=i)).isoformat(), "count": counts[start + timedelta(days=i)], "peak": bool(counts[start + timedelta(days=i)] >= average * 1.5 and counts[start + timedelta(days=i)] > 0)} for i in range(7)]
 
 
 def _peak_text(daily: list[dict[str, Any]]) -> str:
