@@ -50,17 +50,30 @@ def latest_completed_sunday(today: date) -> date:
     return today - timedelta(days=today.weekday() + 1)
 
 
-def _week(iso: str | None, _available_dates: pd.Series) -> tuple[str, date, date]:
+def _week(iso: str | None, reference_date: date) -> tuple[str, date, date]:
     if iso:
         match = re.fullmatch(r"(\d{4})-W(\d{2})", iso)
         if not match:
             raise ValueError("week must use YYYY-Www format")
         start = date.fromisocalendar(int(match.group(1)), int(match.group(2)), 1)
         return iso, start, start + timedelta(days=6)
-    end = latest_completed_sunday(date.today())
+    end = latest_completed_sunday(reference_date)
     start = end - timedelta(days=6)
     year, number, _ = end.isocalendar()
     return f"{year}-W{number:02d}", start, end
+
+
+def _available_weeks(reference_date: date) -> list[dict[str, str]]:
+    end = latest_completed_sunday(reference_date)
+    return [
+        {
+            "iso": (
+                f"{(end - timedelta(days=7 * offset)).isocalendar().year}"
+                f"-W{(end - timedelta(days=7 * offset)).isocalendar().week:02d}"
+            )
+        }
+        for offset in range(8)
+    ]
 
 
 def _range(frame: pd.DataFrame, column: str, start: date, end: date) -> pd.DataFrame:
@@ -302,10 +315,11 @@ def _executive_items(brands: list[dict[str, Any]], country_name: str) -> list[di
     return result[:3]
 
 
-def build_weekly_brief(consumer_data: pd.DataFrame, social_data: pd.DataFrame, country: str = "PK", week: str | None = None) -> dict[str, Any]:
+def build_weekly_brief(consumer_data: pd.DataFrame, social_data: pd.DataFrame, country: str = "PK", week: str | None = None, today: date | None = None) -> dict[str, Any]:
     selected = country.upper() if country.upper() in COUNTRY_NAMES else "PK"
     consumer, social = _consumer_rows(consumer_data, selected), _social_rows(social_data, selected)
-    iso, start, end = _week(week, pd.concat([consumer["created_at"], social["published_at"]]))
+    reference_date = today or date.today()
+    iso, start, end = _week(week, reference_date)
     prev_start, prev_end = start - timedelta(days=7), end - timedelta(days=7)
     cur_reviews, prev_reviews = _range(consumer, "created_at", start, end), _range(consumer, "created_at", prev_start, prev_end)
     cur_social, prev_social = _range(social, "published_at", start, end), _range(social, "published_at", prev_start, prev_end)
@@ -320,4 +334,4 @@ def build_weekly_brief(consumer_data: pd.DataFrame, social_data: pd.DataFrame, c
     topics = sorted([item for item in topics if not item["label"].startswith("Repeated")], key=lambda item: (-item["cur"], item["label"]))[:6] + repeated
     display_mode = "share" if totals["reviews"] >= 100 else "count"
     executive = _executive_items(brands, COUNTRY_NAMES[selected])
-    return {"country": selected, "country_name": COUNTRY_NAMES[selected], "week": {"iso": iso, "start": start.isoformat(), "end": end.isoformat()}, "prev_week": {"start": prev_start.isoformat(), "end": prev_end.isoformat()}, "available_weeks": [{"iso": f"{(end - timedelta(days=7 * i)).isocalendar().year}-W{(end - timedelta(days=7 * i)).isocalendar().week:02d}"} for i in range(8)], "totals": totals, "coverage": [_coverage("Social", cur_social, "published_at", end), _coverage("Reviews", cur_reviews, "created_at", end)], "executive": executive, "priorities": executive, "movers": _movers(brands), "topline": _topline(totals, daily, brands, market, display_mode), "daily_reviews": daily, "topics": topics, "brands": brands, "market": market, "display_mode": display_mode}
+    return {"country": selected, "country_name": COUNTRY_NAMES[selected], "week": {"iso": iso, "start": start.isoformat(), "end": end.isoformat()}, "prev_week": {"start": prev_start.isoformat(), "end": prev_end.isoformat()}, "available_weeks": _available_weeks(reference_date), "totals": totals, "coverage": [_coverage("Social", cur_social, "published_at", end), _coverage("Reviews", cur_reviews, "created_at", end)], "executive": executive, "priorities": executive, "movers": _movers(brands), "topline": _topline(totals, daily, brands, market, display_mode), "daily_reviews": daily, "topics": topics, "brands": brands, "market": market, "display_mode": display_mode}
