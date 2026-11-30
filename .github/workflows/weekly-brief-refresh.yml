@@ -1,9 +1,6 @@
 name: Weekly Brief Refresh
 
 on:
-  schedule:
-    # 12:00 UTC is 18:00 in Asia/Dhaka, after Monday source updates.
-    - cron: '0 12 * * 1'
   workflow_dispatch:
 
 jobs:
