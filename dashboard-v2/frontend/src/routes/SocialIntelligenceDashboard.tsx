@@ -276,13 +276,17 @@ function PromoModule({ rows, end, first, onOpen }: { rows: SocialGtmRow[]; end: 
 }
 
 /* ---------- ⑤ feed ---------- */
-type FeedState = { market: Market; period: number; q: string; brand: string; platform: string; source: string; accountType: string; angle: string; topic: string | null };
-const emptyFeed: FeedState = { market: "PK", period: 7, q: "", brand: "", platform: "", source: "", accountType: "", angle: "", topic: null };
+type FeedState = { market: Market; from: string; to: string; q: string; brand: string; platform: string; source: string; accountType: string; angle: string; topic: string | null };
+const emptyFeed: FeedState = { market: "PK", from: "", to: "", q: "", brand: "", platform: "", source: "", accountType: "", angle: "", topic: null };
 
 function FeedModule({ rows, end, first, state, setState, onOpen }: { rows: SocialGtmRow[]; end: string; first: string; state: FeedState; setState: (s: FeedState) => void; onOpen: (id: string) => void }) {
   const [shown, setShown] = useState(25);
   useEffect(() => setShown(25), [state]);
-  const base = useMemo(() => selectRows(rows, state.market, state.period, end, first), [rows, state.market, state.period, end, first]);
+  // Empty from/to means the default window: the latest 7 days of data.
+  const defaultFrom = addDays(end, -6) < first ? first : addDays(end, -6);
+  const from = state.from || defaultFrom;
+  const to = state.to || end;
+  const base = useMemo(() => rows.filter((r) => (state.market === "All" || r.c === state.market) && r.d >= from && r.d <= to), [rows, state.market, from, to]);
   const uniq = (f: (r: SocialGtmRow) => string[]) => [...new Set(base.flatMap(f).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const q = state.q.toLowerCase();
   const list = base
@@ -294,7 +298,17 @@ function FeedModule({ rows, end, first, state, setState, onOpen }: { rows: Socia
   const select = (label: string, value: string, options: string[], key: keyof FeedState, all: string, name: (v: string) => string = (v) => v) => <label>{label}<select value={value} onChange={(e) => set({ [key]: e.target.value } as Partial<FeedState>)}><option value="">{all}</option>{options.map((o) => <option key={o} value={o}>{name(o)}</option>)}</select></label>;
   return <section className="sv-mod">
     <header className="sv-head-row"><div><span className="sv-kicker">⑤ All posts</span><h2>Every social record</h2></div><small>{list.length.toLocaleString()} of {rows.length.toLocaleString()} records · newest first</small></header>
-    <FilterBar market={state.market} period={state.period} markets={["All", "PK", "BD"]} periods={[7, 14, 28, 0]} onMarket={(market) => set({ market })} onPeriod={(period) => set({ period })} range={`${shortDate(state.period ? addDays(end, -state.period + 1) : first)} – ${shortDate(end)}`} />
+    <div className="sv-bar">
+      <Seg label="Market" value={state.market} options={(["All", "PK", "BD"] as Market[]).map((m) => ({ value: m, label: MARKET_NAME[m] }))} onChange={(market) => set({ market })} />
+      <span className="sv-lbl">Date</span>
+      <div className="sv-dates">
+        <input type="date" aria-label="From date" value={from} min={first} max={to} onChange={(e) => { const v = e.target.value; if (v) set({ from: v, to: v > to ? v : to }); }} />
+        <span>–</span>
+        <input type="date" aria-label="To date" value={to} min={from} max={end} onChange={(e) => { const v = e.target.value; if (v) set({ to: v, from: v < from ? v : from }); }} />
+      </div>
+      <div className="sv-seg">{([["Latest day", end, end], ["7 days", addDays(end, -6), end], ["30 days", addDays(end, -29), end], ["All time", first, end]] as [string, string, string][]).map(([label, f, t]) => { const fr = f < first ? first : f; return <button key={label} type="button" aria-pressed={from === fr && to === t} onClick={() => set({ from: fr, to: t })}>{label}</button>; })}</div>
+      <span className="sv-range">Data through {shortDate(end)}</span>
+    </div>
     <div className="sv-feedbar">
       <label className="sv-search">Search<input value={state.q} placeholder="Title, account or topic" onChange={(e) => set({ q: e.target.value })} /></label>
       {select("Brand", state.brand, uniq((r) => r.b), "brand", "All brands")}
@@ -361,7 +375,7 @@ export function SocialIntelligenceDashboard() {
   const openPost = (id: string, related: string[] | null = null) => setOpen({ id, related });
   return <div className="sv">
     <IndexModule rows={rows} />
-    <TopicModule rows={rows} end={end} first={first} activeTopic={feed.topic} onTopic={(k, market, period) => { const on = feed.topic !== k; setFeed({ ...feed, topic: on ? k : null, market, period }); if (on) document.getElementById("sv-feed")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} />
+    <TopicModule rows={rows} end={end} first={first} activeTopic={feed.topic} onTopic={(k, market, period) => { const on = feed.topic !== k; setFeed({ ...feed, topic: on ? k : null, market, from: addDays(end, -period + 1), to: end }); if (on) document.getElementById("sv-feed")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} />
     <CreativesModule rows={rows} end={end} first={first} onOpen={(id) => openPost(id)} />
     <PromoModule rows={rows} end={end} first={first} onOpen={(id, related) => openPost(id, related)} />
     <div id="sv-feed"><FeedModule rows={rows} end={end} first={first} state={feed} setState={setFeed} onOpen={(id) => openPost(id)} /></div>
