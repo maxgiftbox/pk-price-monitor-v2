@@ -118,6 +118,30 @@ def test_validation_flags_scraped_prose_and_review_rows_are_not_copied():
     assert rows[1]["spec_status"] == "pending"
 
 
+@pytest.mark.parametrize("column, value", [
+    ("os", "realme UI Based on Android 15Packing Listrealme Note 70 USB Type-C Ca"),
+    ("chipset", "UNISOC T7250 ProcessorCPU: 12nm Process, 8 Cores, Up to 1"),
+    ("gpu", "Mali G57 MP1 @ 850 MHzMemory & StorageUp to 128GB StorageRAM：4GB"),
+    ("gpu", "Mali-G720 MC8AI:NPU 880Display6"),
+    ("cpu", "Core Count8Process Node4 nmCPU Clock Speed1 × 2"),
+    ("selfie_camera", "50MP Rear: 50MP 1/1.56'' OIS+50MP 3X+8MP Ultra-wide"),
+    ("colors", "Beach GoldObsidian Black"),
+    ("colors", "GoldGoldGrey"),
+    ("colors", "temperature sensor"),
+    ("colors", "Black green Titanium Color Moonshadow Black / Malachite Green"),
+])
+def test_validation_flags_text_run_on_from_spec_pages(column, value):
+    assert column in ps.validate_specs(master_row(**{**GOOD_SPECS, column: value}))
+
+
+def test_validation_accepts_camel_case_product_names():
+    row = master_row(**{**GOOD_SPECS, "display_type": "LTPO Super Retina XDR OLED, 120Hz ProMotion, HDR",
+                        "selfie_camera": "12 MP TrueDepth", "charging": "40W wired; 25W MagSafe wireless",
+                        "chipset": "MediaTek Helio G81", "os": "Android 15, ColorOS 15",
+                        "colors": "IceSense Black, IceSense Blue"})
+    assert ps.validate_specs(row) == []
+
+
 def patch(**values):
     return {"brand": "Vivo", "memory": "", **GOOD_SPECS, "spec_source_urls": "https://vivo.com",
             "spec_confidence": "high", "notes": "", **values}

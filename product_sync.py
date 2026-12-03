@@ -168,6 +168,28 @@ def _number(value: Any) -> float | None:
         return None
 
 
+# Spec-page text that runs into the next field: "Android 15Packing List", "850 MHzMemory",
+# "Gold, BlackDune Gray", "ProcessorCPU: 8 Cores", "RAM：4GB".
+SCRAPED_TEXT = re.compile(
+    r"packing list|package content|memory & storage|core count|process node|clock speed|"
+    r"extended ram|ai\s*:|\brear\s*:|[a-z]CPU\b|\b(?:cpu|gpu|ram|rom)\s*[:：]|：",
+    re.I,
+)
+GLUED_WORDS = re.compile(r"[a-z]{2,}[A-Z][a-z]{2,}")
+CAMEL_CASE_NAMES = {"MagSafe", "TrueDepth", "ProMotion", "MediaTek", "IceSense"}
+TEXT_SPEC_COLUMNS = ["display_type", "os", "chipset", "cpu", "gpu", "main_camera", "selfie_camera",
+                     "charging", "colors"]
+
+
+def looks_scraped(value: str) -> bool:
+    glued = any(
+        GLUED_WORDS.search(word) and not any(name in word for name in CAMEL_CASE_NAMES)
+        for word in value.split()
+    )
+    repeated = re.search(r"([A-Z][a-z]{2,})\1", value)  # "GoldGoldGrey", "TealTealBlack"
+    return bool(SCRAPED_TEXT.search(value) or glued or repeated)
+
+
 def validate_specs(row: dict[str, Any]) -> list[str]:
     """Return issue codes for spec values that look scraped, truncated or out of range."""
     issues: list[str] = []
@@ -192,6 +214,11 @@ def validate_specs(row: dict[str, Any]) -> list[str]:
         issues.append("charging")
     if len(get("os")) > 80 or not get("os"):
         issues.append("os")
+    for column in TEXT_SPEC_COLUMNS:
+        if column not in issues and looks_scraped(get(column)):
+            issues.append(column)
+    if "colors" not in issues and re.search(r"sensor|\bcolou?rs?\b", get("colors"), re.I):
+        issues.append("colors")
     for column, (low, high) in NUMERIC_LIMITS.items():
         value = _number(row.get(column))
         if value is None or not low <= value <= high:
