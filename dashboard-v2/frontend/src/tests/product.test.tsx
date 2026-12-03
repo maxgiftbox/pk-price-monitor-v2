@@ -58,3 +58,39 @@ test('shows Daraz link and spec status badges', () => {
   expect(screen.getByText('Needs review')).toBeInTheDocument();
   expect(screen.getByText('Auto-filled')).toBeInTheDocument();
 });
+
+test('shows Consumer Voice metrics, group signals and a link to the reviews', () => {
+  const withVoice: ProductComparisonResponse = {
+    ...comparison,
+    meta: { ...comparison.meta, voiceAsOf: '2026-11-29' },
+    products: [
+      {
+        ...comparison.products[0],
+        voice: {
+          scope: 'model', modelReviewCount: 40, productIds: ['111', '112'],
+          reviewCount: 40, ratedCount: 38, averageRating: 4.26, positiveRate: 0.82, negativeRate: 0.16,
+          latestReview: '2026-11-20', recentReviewCount: 12, recentAlertCount: 3,
+          topPraise: 'Camera quality', topComplaint: 'Battery life',
+          topics: [], groupSignals: { display: { mentions: 10, positive: 4, negative: 5 } },
+        },
+      },
+      { ...comparison.products[1], voice: null },
+    ],
+  };
+  render(<ComparisonBoard data={withVoice} loading={false} />);
+  expect(screen.getByText(/Daraz reviews to 2026-11-29/)).toBeInTheDocument();
+  expect(screen.getByText('★ 4.3')).toBeInTheDocument();
+  expect(screen.getByText('All variants of this model')).toBeInTheDocument();
+  expect(screen.getByText('82%')).toBeInTheDocument();
+  expect(screen.getByText('Battery life')).toBeInTheDocument();
+  expect(screen.getByText('3 of 12 recent')).toBeInTheDocument();
+  expect(screen.getByText('No reviews linked')).toBeInTheDocument();
+  expect(screen.getByText('10 mentions · 5 negative')).toHaveClass('is-negative');
+  expect(screen.getByRole('link', { name: /View in Consumer Voice/ }))
+    .toHaveAttribute('href', '/consumer-voice?venture=PK&productId=111&productId=112');
+});
+
+test('says when no reviews are linked', () => {
+  render(<ComparisonBoard data={comparison} loading={false} />);
+  expect(screen.getByText('No Daraz reviews are linked to these products yet.')).toBeInTheDocument();
+});

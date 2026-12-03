@@ -80,6 +80,15 @@ API is used. The workflow needs the `GOOGLE_SERVICE_ACCOUNT_JSON` secret and the
 `PRODUCT_MASTER_SHEET_ID` repository variable; the service account needs
 Editor access to the spreadsheet.
 
+The comparison board also shows Consumer Voice metrics per product
+(`api/src/services/product_voice.py`): rating, positive/negative share, most
+praised and most complained topics, recent alerts, and review mentions per spec
+group (battery, camera, display...). Reviews are linked to a SKU by Daraz product
+id (`daraz_product_ids`) and, for rows without ids, by the review's "model
+memory" name in the same market. A SKU without reviews of its own shows the
+whole model, labelled "All variants of this model". "View in Consumer Voice"
+opens `/consumer-voice?venture=..&productId=..` with that product pre-filtered.
+
 Social Voice reads `social_intelligence_master` from the same Google Sheet and
 refreshes its in-process snapshot every 15 minutes. The bundled
 `api/data/social_intelligence_v2_2.csv` is used only when Google Sheets is

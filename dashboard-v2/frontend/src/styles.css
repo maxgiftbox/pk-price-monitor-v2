@@ -233,6 +233,13 @@ th:nth-child(1),td:nth-child(1){min-width:92px}th:nth-child(2),td:nth-child(2){m
 .product-column-brand { color: #7c3aed; font-size: 8px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }.product-column-title { margin-top: 3px; color: #1e293b; font-size: 12px; font-weight: 800; }.product-column-memory { margin-top: 3px; color: #64748b; font-size: 9px; font-weight: 600; }
 .product-column-meta { margin-top: 4px; display: flex; gap: 6px; align-items: center; font-size: 8px; font-weight: 750; }.product-column-meta a { color: #7c3aed; }.product-spec-flag { padding: 1px 5px; border-radius: 6px; color: #92400e; background: #fef3c7; }.product-spec-note { padding: 1px 5px; border-radius: 6px; color: #475569; background: #f1f5f9; }
 .product-group-row th { position: sticky; left: 0; z-index: 2; padding: 5px 10px; color: #6d28d9; background: #f5f3ff; font-size: 8px; font-weight: 850; letter-spacing: .12em; text-align: left; text-transform: uppercase; }
+.product-group-row td { padding: 5px 10px; background: #f5f3ff; }
+.product-voice-group th { color: #be185d; background: #fdf2f8; }.product-voice-asof { color: #9d174d; font-weight: 650; letter-spacing: 0; text-transform: none; }
+.product-voice-rating { color: #b45309; }.product-voice-sub { color: #64748b; font-size: 10px; }.product-voice-scope { margin-top: 2px; color: #64748b; font-size: 9px; font-style: italic; }
+.product-voice-positive { color: #047857; font-weight: 750; }.product-voice-negative { color: #be123c; font-weight: 750; }
+.product-voice-link { color: #7c3aed; font-weight: 750; text-decoration: none; }.product-voice-link:hover { text-decoration: underline; }
+.product-voice-empty { padding: 10px; color: #64748b; font-size: 11px; text-align: center; }
+.product-voice-chip { display: inline-block; padding: 1px 6px; border-radius: 6px; color: #475569; background: #ffffff; font-size: 8px; font-weight: 750; letter-spacing: 0; text-transform: none; white-space: nowrap; }.product-voice-chip.is-negative { color: #be123c; background: #fff1f2; }
 .product-error-banner { padding: 12px 15px; display: flex; align-items: center; justify-content: space-between; gap: 15px; border: 1px solid #fde68a; border-radius: 11px; color: #92400e; background: #fffbeb; font-size: 11px; }.product-error-banner button { border: 0; color: inherit; background: transparent; font-weight: 750; text-decoration: underline; cursor: pointer; }
 
 @media (max-width: 1100px) { .product-selector-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.product-add-button { grid-column: 1 / -1; } }

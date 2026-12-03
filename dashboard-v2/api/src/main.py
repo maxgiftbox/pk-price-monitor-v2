@@ -35,6 +35,7 @@ from src.services.consumer_voice import dashboard as consumer_voice_dashboard
 from src.services.consumer_voice import filters as consumer_voice_filters
 from src.services.product import compare as product_compare
 from src.services.product import filters as product_filters
+from src.services.product_voice import prepare_review_index, product_voice
 from src.services.response_cache import ResponseCache
 from src.services.social_intelligence import dashboard as social_intelligence_dashboard
 from src.services.social_intelligence import filters as social_intelligence_filters
@@ -641,11 +642,23 @@ def product_comparison(
     skuId: list[str] = Query(..., min_length=1, max_length=6),
 ):
     snapshot = app.state.product_repository.get()
-    key = _cache_key("product-compare", snapshot, _values(skuId))
-    return app.state.response_cache.get_or_compute(
-        key,
-        lambda: product_compare(snapshot, skuId),
+    reviews = app.state.consumer_voice_repository.get()
+    key = (
+        *_cache_key("product-compare", snapshot, _values(skuId)),
+        reviews.generated_at.isoformat(),
     )
+
+    def build():
+        try:
+            voice = product_voice(prepare_review_index(reviews.data), snapshot.data, _values(skuId))
+        except Exception as exc:  # Consumer Voice must never break the spec comparison
+            print("===== PRODUCT VOICE ERROR =====", repr(exc))
+            voice = {}
+        payload = product_compare(snapshot, skuId, voice)
+        payload["meta"]["voiceAsOf"] = _consumer_voice_meta(reviews).get("dataAsOf")
+        return payload
+
+    return app.state.response_cache.get_or_compute(key, build)
 
 
 # ==============================
