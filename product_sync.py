@@ -425,7 +425,11 @@ def read_patches(path: Path = PATCH_CSV) -> list[dict[str, Any]]:
     if not path.exists():
         return []
     with path.open(newline="", encoding="utf-8") as handle:
-        return [row for row in csv.DictReader(handle) if _text(row.get("model"))]
+        # A blank cell means "keep the sheet's value", so a patch can fix single fields.
+        return [
+            {key: value for key, value in row.items() if _text(value)}
+            for row in csv.DictReader(handle) if _text(row.get("model"))
+        ]
 
 
 # --------------------------------------------------------------- Google Sheets
