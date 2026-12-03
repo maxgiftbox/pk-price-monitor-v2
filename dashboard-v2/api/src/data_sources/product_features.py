@@ -46,17 +46,16 @@ class ProductFeaturesRepository(GoogleSheetsRepository):
         if os.getenv("PRODUCT_FEATURES_SOURCE", "bundle").casefold() != "google":
             return self._load_bundle()
         try:
-            spreadsheet_id = os.getenv(
-                "PRODUCT_FEATURES_GOOGLE_SHEET_ID",
-                "1g0dDuowGUAGYiuIzG8dlKrvnruqMxaYUw_JfURCY0qU",
-            )
+            spreadsheet_id = os.environ["PRODUCT_FEATURES_GOOGLE_SHEET_ID"]
             client = gspread.authorize(self._credentials())
             sheet = client.open_by_key(spreadsheet_id)
             raw = pd.DataFrame(
                 sheet.worksheet(
-                    os.getenv("PRODUCT_FEATURES_WORKSHEET", "sku_features_master")
+                    os.getenv("PRODUCT_FEATURES_WORKSHEET", "product_master")
                 ).get_all_records()
             )
+            if raw.empty:
+                raise ValueError("product_master worksheet is empty")
             return Snapshot(
                 data=prepare_product_features(raw),
                 generated_at=datetime.now(timezone.utc),

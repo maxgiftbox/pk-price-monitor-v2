@@ -12,7 +12,8 @@ TEXT_COLUMNS = [
     "brand", "model", "memory", "standard_model_memory", "product_id",
     "product_url", "display_type", "display_size", "resolution", "os",
     "chipset", "cpu", "gpu", "main_camera", "selfie_camera", "battery",
-    "charging", "colors", "source", "last_updated",
+    "charging", "colors", "source", "last_updated", "venture",
+    "daraz_product_ids", "daraz_url", "spec_status", "spec_source_urls",
 ]
 
 NUMERIC_RANGES = {
@@ -125,7 +126,9 @@ def prepare_product_features(raw: pd.DataFrame) -> pd.DataFrame:
             valid &= values.le(maximum)
         frame[column] = values.where(valid)
 
-    frame["venture"] = "PK"
+    frame["venture"] = frame["venture"].str.upper().replace("", "PK")
+    # Rows the weekly sync has queued but not researched yet have no specs to show.
+    frame = frame[frame["spec_status"].str.casefold() != "pending"]
     frame["memory"] = frame["memory"].apply(normalize_memory)
     frame["sku_id"] = frame.apply(
         lambda row: product_sku_id(

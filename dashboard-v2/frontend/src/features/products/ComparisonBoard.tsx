@@ -47,9 +47,14 @@ export function ComparisonBoard({ data, loading }: {
           <tr>
             <th className="product-spec-column">Specification</th>
             {data.products.map((product) => <th key={product.skuId}>
-              <div className="product-column-brand">{product.brand}</div>
+              <div className="product-column-brand">{product.venture} · {product.brand}</div>
               <div className="product-column-title">{product.model}</div>
               <div className="product-column-memory">{product.memory || 'Variant not specified'}</div>
+              <div className="product-column-meta">
+                {product.darazUrl && <a href={product.darazUrl} target="_blank" rel="noreferrer">Daraz</a>}
+                {product.specStatus === 'needs_review' && <span className="product-spec-flag" title="Some specifications failed automatic checks and await review">Needs review</span>}
+                {product.specStatus === 'auto' && <span className="product-spec-note" title={product.specSources.join('\n') || 'Auto-filled by the weekly sync'}>Auto-filled</span>}
+              </div>
             </th>)}
           </tr>
         </thead>

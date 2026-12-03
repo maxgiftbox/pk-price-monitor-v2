@@ -1,6 +1,9 @@
 import type { ProductSkuOption } from '../../types/product';
 
 interface Props {
+  ventures: string[];
+  venture: string;
+  onVenture: (value: string) => void;
   brands: string[];
   models: string[];
   memories: string[];
@@ -46,6 +49,12 @@ export function ProductSelector(props: Props) {
     </div>
 
     <div className="product-selector-grid">
+      <label className="product-select-field">
+        <span>Market</span>
+        <select value={props.venture} onChange={(event) => props.onVenture(event.target.value)}>
+          {props.ventures.map((value) => <option key={value} value={value}>{value}</option>)}
+        </select>
+      </label>
       <SelectField label="Brand" value={props.brand} onChange={props.onBrand}
         options={props.brands.map((value) => ({ value, label: value }))} />
       <SelectField label="Model" value={props.model} onChange={props.onModel} disabled={!props.brand}
@@ -64,7 +73,7 @@ export function ProductSelector(props: Props) {
       <div className="product-chips">
         {props.selected.map((sku) => <button key={sku.skuId} type="button" className="product-chip"
           onClick={() => props.onRemove(sku.skuId)} title="Remove from comparison">
-          <span>{sku.label}</span><strong aria-hidden="true">×</strong>
+          <span>{sku.venture} · {sku.label}</span><strong aria-hidden="true">×</strong>
         </button>)}
       </div>
       <button type="button" className="product-clear-button" onClick={props.onClear}>Clear all</button>

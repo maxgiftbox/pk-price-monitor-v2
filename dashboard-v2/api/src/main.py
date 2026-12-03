@@ -622,16 +622,17 @@ def social_intelligence_gtm_details():
 
 @app.get("/api/products/filters")
 def product_filter_options(
+    venture: str | None = Query(None),
     brand: list[str] = Query([]),
     model: list[str] = Query([]),
 ):
     snapshot = app.state.product_repository.get()
     key = _cache_key(
-        "product-filters", snapshot, _values(brand), _values(model)
+        "product-filters", snapshot, venture or "", _values(brand), _values(model)
     )
     return app.state.response_cache.get_or_compute(
         key,
-        lambda: product_filters(snapshot, brand, model),
+        lambda: product_filters(snapshot, brand, model, venture),
     )
 
 
