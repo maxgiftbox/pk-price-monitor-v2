@@ -28,6 +28,9 @@ def master_row(**values):
     ("Apple iPhone 18 Pro 1TB", "Apple iPhone 18 Pro", "1024GB"),
     ("Xiaomi POCO C85 256GB", "Xiaomi POCO C85", "256GB"),
     ("TECNO CAMON 50 128GB", "TECNO CAMON 50", "128GB"),
+    ("Samsung Galaxy S26+ 256GB", "Samsung Galaxy S26+", "256GB"),
+    ("itel A300+ 6GB/128GB", "itel A300+", "6/128"),
+    ("itel A200 4GB +128GB", "itel A200", "4/128"),
 ])
 def test_split_daraz_name(name, model, memory):
     assert ps.split_daraz_name(name) == (model, memory)
@@ -36,6 +39,9 @@ def test_split_daraz_name(name, model, memory):
 def test_display_model_follows_catalog_naming():
     assert ps.display_model("Oppo", "OPPO Reno 16F") == "Oppo Reno 16F"
     assert ps.display_model("Xiaomi", "Xiaomi Redmi Note 17") == "Redmi Note 17"
+    assert ps.display_model("Xiaomi", "Xiaomi POCO C85") == "POCO C85"
+    assert ps.display_model("Xiaomi", "Xiaomi 17T 5G") == "Xiaomi 17T 5G"
+    assert ps.display_model("Xiaomi", "Xiaomi MI 15T 5G") == "Xiaomi 15T 5G"
     assert ps.display_model("Samsung", "Samsung A57 5G") == "Samsung Galaxy A57 5G"
     assert ps.display_model("Tecno", "TECNO Spark 50 Pro") == "Tecno Spark 50 Pro"
 
@@ -184,3 +190,16 @@ def test_seed_from_bundle_flags_known_bad_rows():
     a07 = next(row for row in rows if row["standard_model_memory"] == "Samsung Galaxy A07 4/64")
     assert a07["spec_status"] == "needs_review"
     assert all(row["daraz_product_ids"] == "" for row in rows)
+
+
+def test_unlinked_empty_rows_from_earlier_runs_are_dropped():
+    rows = [
+        master_row(venture="PK", brand="Samsung", model="Samsung Galaxy S", memory="26/256",
+                   spec_status="pending", daraz_product_ids="1948092716"),
+        master_row(venture="PK", brand="Samsung", model="Samsung Galaxy A06", memory="4/64", **GOOD_SPECS),
+        master_row(venture="PK", brand="Itel", model="Itel A300", memory="6/128", locked="TRUE"),
+    ]
+    products = [ps.SourceProduct("PK", "1948092716", "Samsung", "Samsung Galaxy S26+", "256GB", "u", "n")]
+    built = ps.build(rows, products, [], "2026-12-10", ps.SyncStats())
+    assert sorted(r["standard_model_memory"] or r["model"] for r in built) == [
+        "Itel A300", "Samsung Galaxy A06", "Samsung Galaxy S26+ 256GB"]
