@@ -96,7 +96,7 @@ def _gb(number: str, unit: str) -> str:
 
 MEMORY_PAIRS = (
     # "4GB/64GB", "4/64GB", "4GB + 128GB": unit on the RAM part is optional
-    re.compile(r"\(?\s*(\d+(?:\.\d+)?)\s*(GB|TB)?\s*[/+]\s*(\d+(?:\.\d+)?)\s*(GB|TB)\s*\)?\s*$", re.I),
+    re.compile(r"\(?\s*(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s*(GB|TB)?\s*[/+]\s*(\d+(?:\.\d+)?)\s*(GB|TB)\s*\)?\s*$", re.I),
     # "8GB 256GB": a space separator needs a unit on both parts
     re.compile(r"\(?\s*(\d+(?:\.\d+)?)\s*(GB|TB)\s+(\d+(?:\.\d+)?)\s*(GB|TB)\s*\)?\s*$", re.I),
 )
@@ -114,10 +114,10 @@ def split_daraz_name(name: Any) -> tuple[str, str]:
     if pair:
         ram, ram_unit, storage, storage_unit = pair.groups()
         memory = f"{_gb(ram, ram_unit or 'GB')}/{_gb(storage, storage_unit)}"
-        return text[: pair.start()].strip(" (+-/"), memory
+        return text[: pair.start()].strip(" (-/"), memory
     single = MEMORY_SINGLE.search(text)
     if single:
-        return text[: single.start()].strip(" (+-/"), f"{_gb(*single.groups())}GB"
+        return text[: single.start()].strip(" (-/"), f"{_gb(*single.groups())}GB"
     return text, ""
 
 
@@ -127,7 +127,11 @@ def display_model(brand: str, raw_model: str) -> str:
     while words and words[0].casefold() in BRANDS:
         words.pop(0)
     if brand == "Xiaomi":
-        return " ".join(words)
+        if words and words[0].casefold() in {"redmi", "poco"}:
+            return " ".join(words)  # catalog names Redmi/POCO without "Xiaomi"
+        if words and words[0].casefold() == "mi":
+            words.pop(0)
+        return " ".join(["Xiaomi", *words])
     if brand == "Samsung" and words and words[0].casefold() != "galaxy":
         words.insert(0, "Galaxy")
     return " ".join([brand, *words]).strip()
@@ -446,6 +450,13 @@ def build(rows: list[dict[str, Any]], products: list[SourceProduct], patches: li
     refresh_statuses(rows)  # so variants only inherit specs that pass validation
     merge_source(rows, products, today, stats)
     apply_patches(rows, patches, today, stats)
+    # Drop rows that never got specs and no longer match a Daraz product (e.g. after
+    # a name-parsing fix or a delisting): they hold nothing worth keeping.
+    rows = [
+        row for row in rows
+        if row["daraz_product_ids"] or has_specs(row) or _is_locked(row)
+        or row.get("spec_status") == STATUS_VERIFIED
+    ]
     refresh_statuses(rows)
     return _sorted(rows)
 
