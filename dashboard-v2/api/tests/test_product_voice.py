@@ -53,6 +53,12 @@ def test_split_name_handles_memory_formats():
     assert _split_name("MI 15T 5G 12/512") == ("15t", "12/512")
     assert _split_name("Itel A300+ 6/128") == ("a300plus", "6/128")
     assert _split_name("Tecno Spark Go 3 128GB") == ("sparkgo3", "128GB")
+    # "+" after a model number is "Plus", not a RAM+ROM separator.
+    assert _split_name("Samsung Galaxy S26+ 512GB") == ("s26plus", "512GB")
+    assert _split_name("Samsung Galaxy S26+ 512GB")[0] == _split_name("Samsung Galaxy S26 Plus")[0]
+    assert _split_name("Infinix X 8+256")[1] == "8/256"
+    # "5G+" is a network label.
+    assert _split_name("Infinix HOT 70 Pro 5G+ 8/128") == ("hot70pro", "8/128")
 
 
 def test_reviews_link_by_id_then_name_and_fall_back_to_model():
