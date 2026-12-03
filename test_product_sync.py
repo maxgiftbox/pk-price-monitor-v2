@@ -158,6 +158,20 @@ def test_bad_patch_values_and_low_confidence_stay_in_review():
     assert next(r for r in built if r["model"] == "Itel City 200")["spec_issues"] == "display_size"
 
 
+def test_blank_patch_cells_keep_existing_values(tmp_path):
+    path = tmp_path / "patches.csv"
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=ps.PATCH_COLUMNS)
+        writer.writeheader()
+        writer.writerow({"brand": "Vivo", "model": "Vivo V70", "charging": "90W wired", "charging_w": "90"})
+    rows = [master_row(venture="PK", brand="Vivo", model="Vivo V70", memory="8/256",
+                       **{**GOOD_SPECS, "charging": "fast", "charging_w": ""})]
+    built = ps.build(rows, [], ps.read_patches(path), "2026-12-03", ps.SyncStats())
+    assert built[0]["charging"] == "90W wired" and built[0]["charging_w"] == "90"
+    assert built[0]["battery"] == GOOD_SPECS["battery"]
+    assert built[0]["spec_status"] == "auto"
+
+
 def test_spec_queue_lists_each_model_once_pending_first():
     rows = [
         master_row(venture="PK", brand="Samsung", model="Samsung Galaxy A07", memory="4/64",
