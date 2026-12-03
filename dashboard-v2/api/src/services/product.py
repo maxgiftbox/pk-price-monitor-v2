@@ -64,7 +64,7 @@ def filters(snapshot, brand=None, model=None, venture=None):
     }
 
 
-def compare(snapshot, sku_ids):
+def compare(snapshot, sku_ids, voice=None):
     requested = list(dict.fromkeys(sku_ids))
     frame = snapshot.data.set_index("sku_id", drop=False)
     products = []
@@ -100,6 +100,7 @@ def compare(snapshot, sku_ids):
             "darazUrl": _nullable(row["daraz_url"]),
             "specStatus": _nullable(row["spec_status"]),
             "specSources": [url for url in row["spec_source_urls"].split() if url],
+            "voice": (voice or {}).get(sku_id),
             "specs": {
                 target: _nullable(row[source])
                 for target, source in field_map.items()

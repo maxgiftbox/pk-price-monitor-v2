@@ -1,5 +1,6 @@
 export interface ProductMeta {
   dataAsOf: string | null;
+  voiceAsOf?: string | null;
   cacheGeneratedAt: string;
   stale: boolean;
 }
@@ -36,6 +37,38 @@ export interface ProductFeatureGroup {
   fields: ProductFeatureField[];
 }
 
+export interface VoiceTopic {
+  label: string;
+  groupId: string | null;
+  mentions: number;
+  positive: number;
+  negative: number;
+}
+
+export interface VoiceGroupSignal {
+  mentions: number;
+  positive: number;
+  negative: number;
+}
+
+export interface ProductVoice {
+  scope: 'sku' | 'model';
+  modelReviewCount: number;
+  productIds: string[];
+  reviewCount: number;
+  ratedCount: number;
+  averageRating: number | null;
+  positiveRate: number | null;
+  negativeRate: number | null;
+  latestReview: string | null;
+  recentReviewCount: number;
+  recentAlertCount: number;
+  topPraise: string | null;
+  topComplaint: string | null;
+  topics: VoiceTopic[];
+  groupSignals: Record<string, VoiceGroupSignal>;
+}
+
 export interface ComparedProduct {
   skuId: string;
   venture: string;
@@ -46,6 +79,7 @@ export interface ComparedProduct {
   darazUrl: string | null;
   specStatus: string | null;
   specSources: string[];
+  voice?: ProductVoice | null;
   specs: Record<string, string | number | null>;
 }
 

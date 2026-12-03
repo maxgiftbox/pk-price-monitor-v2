@@ -9,6 +9,11 @@ const COLORS = ["#fb7185", "#fb923c", "#facc15", "#38bdf8", "#34d399"];
 const sentimentLabel = { all: "All", positive: "Positive", neutral: "Neutral", negative: "Negative" } as const;
 type FilterState = { venture: string; brand: string; productIds: string; dateFrom: string; dateTo: string };
 const emptyFilter = (): FilterState => ({ venture: "", brand: "", productIds: "", dateFrom: "", dateTo: "" });
+// The Product module links here with ?venture=PK&productId=1&productId=2 to open one product's reviews.
+const linkedFilter = (): FilterState => {
+  const params = new URLSearchParams(window.location.search);
+  return { ...emptyFilter(), venture: params.get("venture") ?? "", productIds: params.getAll("productId").join(",") };
+};
 
 function buildParams(filter: FilterState, section: string, extras?: Record<string, string>) {
   const params = new URLSearchParams({ section, ...extras });
@@ -60,9 +65,9 @@ function SectionHeader({ eyebrow, title, count, filter }: { eyebrow: string; tit
 
 export function ConsumerVoiceDashboard() {
   const filters = useQuery({ queryKey: ["consumer-voice-filters"], queryFn: consumerVoiceApi.filters });
-  const [overviewFilter, setOverviewFilter] = useState<FilterState>(emptyFilter);
-  const [signalsFilter, setSignalsFilter] = useState<FilterState>(emptyFilter);
-  const [reviewsFilter, setReviewsFilter] = useState<FilterState>(emptyFilter);
+  const [overviewFilter, setOverviewFilter] = useState<FilterState>(linkedFilter);
+  const [signalsFilter, setSignalsFilter] = useState<FilterState>(linkedFilter);
+  const [reviewsFilter, setReviewsFilter] = useState<FilterState>(linkedFilter);
   const [sentiment, setSentiment] = useState<keyof typeof sentimentLabel>("all");
   const [sort, setSort] = useState("recent");
 
