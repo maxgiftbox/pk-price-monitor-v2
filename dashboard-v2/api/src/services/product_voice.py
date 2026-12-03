@@ -33,13 +33,14 @@ BRAND_WORDS = {
     "tecno", "vivo", "xiaomi", "zte",
 }
 NOISE_WORDS = {"galaxy", "mi", "5g", "4g"}
-MEMORY_TAIL = re.compile(r"\s*\(?(\d+(?:\.\d+)?\s*(?:gb|tb)?\s*[/+]\s*\d+(?:\.\d+)?\s*(?:gb|tb)?|\d+\s*(?:gb|tb))\)?\s*$", re.I)
+MEMORY_TAIL = re.compile(r"\s*\(?((?<![a-z\d])\d+(?:\.\d+)?\s*(?:gb|tb)?\s*[/+]\s*\d+(?:\.\d+)?\s*(?:gb|tb)?|\d+\s*(?:gb|tb))\)?\s*$", re.I)
 RECENT_DAYS = 90
 MIN_TOPIC_MENTIONS = 2
 
 
 def _model_key(name: str) -> str:
-    text = str(name).casefold().replace("+", " plus ")
+    # "5G+" is a network label, not the "Plus" model ("Infinix HOT 70 Pro 5G+").
+    text = re.sub(r"\b([45]g)\+", r"\1 ", str(name).casefold()).replace("+", " plus ")
     words = re.sub(r"[^a-z0-9]+", " ", text).split()
     # Spacing differs between sources ("GT7" / "GT 7", "Reno 15F" / "Reno 15 F"),
     # and "Galaxy", "MI" and network suffixes are often left out.
