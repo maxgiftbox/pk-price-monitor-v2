@@ -1,0 +1,48 @@
+name: Product Master Weekly Sync
+
+on:
+  schedule:
+    # Mondays 03:00 Pakistan / 04:00 Bangladesh
+    - cron: "0 22 * * 0"
+  push:
+    branches: [main]
+    paths: [product_spec_patches.csv]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Skip writing the Google Sheet"
+        type: boolean
+        default: false
+
+concurrency:
+  group: product-master-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pytest
+
+      - name: Unit tests
+        run: python -m pytest -q test_product_sync.py
+
+      - name: Sync Daraz products into EL Product Master
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          PRODUCT_MASTER_SHEET_ID: ${{ vars.PRODUCT_MASTER_SHEET_ID }}
+          PRODUCT_SYNC_VENTURES: PK,BD
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python product_sync.py --dry-run
+          else
+            python product_sync.py
+          fi

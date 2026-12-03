@@ -22,11 +22,11 @@ services:
       - key: CONSUMER_VOICE_INITIAL_LOAD_TIMEOUT_SECONDS
         value: 12
       - key: PRODUCT_FEATURES_GOOGLE_SHEET_ID
-        value: 1g0dDuowGUAGYiuIzG8dlKrvnruqMxaYUw_JfURCY0qU
+        sync: false
       - key: PRODUCT_FEATURES_SOURCE
-        value: bundle
+        value: google
       - key: PRODUCT_FEATURES_WORKSHEET
-        value: sku_features_master
+        value: product_master
       - key: PRODUCT_FEATURES_CACHE_TTL_SECONDS
         value: 21600
       - key: PRODUCT_FEATURES_INITIAL_LOAD_TIMEOUT_SECONDS

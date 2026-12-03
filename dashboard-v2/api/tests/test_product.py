@@ -85,3 +85,29 @@ def test_bundled_phase_one_dataset_is_the_default(monkeypatch):
     assert snapshot.data["sku_id"].is_unique
     smart_20 = snapshot.data[snapshot.data["model"] == "Infinix Smart 20"]
     assert set(smart_20["memory"]) == {"4/64", "4/128"}
+
+
+def test_master_rows_filter_by_venture_and_hide_pending():
+    raw = raw_products()
+    raw["venture"] = ["PK", "bd"]
+    raw["spec_status"] = ["auto", "needs_review"]
+    raw["daraz_url"] = ["https://www.daraz.pk/i1.html", ""]
+    raw["spec_source_urls"] = ["https://a.example https://b.example", ""]
+    pending = raw.iloc[[0]].assign(model="Galaxy A57", spec_status="pending")
+    data = prepare_product_features(pd.concat([raw, pending], ignore_index=True))
+    assert list(data["sku_id"]) == ["pk-samsung-galaxy-a56-8-256", "bd-xiaomi-redmi-15-8-128"]
+
+    snap = Snapshot(data=data, generated_at=datetime.now(timezone.utc))
+    app.state.product_repository = type("Repo", (), {"get": lambda self: snap})()
+    app.state.response_cache.clear()
+    client = TestClient(app)
+
+    bd = client.get("/api/products/filters", params={"venture": "BD"}).json()
+    assert bd["options"]["ventures"] == ["PK", "BD"]
+    assert bd["options"]["brands"] == ["Xiaomi"]
+    assert bd["options"]["skus"][0]["venture"] == "BD"
+
+    product = client.get("/api/products/compare", params={"skuId": "pk-samsung-galaxy-a56-8-256"}).json()["products"][0]
+    assert product["darazUrl"] == "https://www.daraz.pk/i1.html"
+    assert product["specStatus"] == "auto"
+    assert product["specSources"] == ["https://a.example", "https://b.example"]

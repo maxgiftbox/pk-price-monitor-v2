@@ -59,13 +59,26 @@ hours by default. If Google Sheets is temporarily unavailable, the API serves
 the bundled `data/consumer_voice_reviews.csv` snapshot and marks the response
 as stale.
 
-Product Intelligence uses the reviewed `api/data/product_features.csv` snapshot
-by default (`PRODUCT_FEATURES_SOURCE=bundle`). Once the Google Sheet is updated
-to the same schema and data version, set `PRODUCT_FEATURES_SOURCE=google` to
-read `sku_features_master` from `PRODUCT_FEATURES_GOOGLE_SHEET_ID`. Google mode
-uses an isolated six-hour cache and falls back to the bundled snapshot when the
-sheet is unavailable. The `/products` page supports multi-SKU feature comparison
-only; price-based recommendations and similarity scoring remain outside Phase 1.
+Product Intelligence reads the `product_master` worksheet of the dedicated
+"EL Product Master" spreadsheet (`PRODUCT_FEATURES_SOURCE=google`,
+`PRODUCT_FEATURES_GOOGLE_SHEET_ID`). It uses an isolated six-hour cache and falls
+back to the bundled `api/data/product_features.csv` snapshot (PK only) when the
+sheet is unavailable. Rows whose `spec_status` is `pending` are hidden until
+they have been researched; `needs_review` and `auto` rows show a badge.
+
+The sheet is maintained by `product_sync.py` (GitHub Actions workflow
+"Product Master Weekly Sync": Mondays, and whenever `product_spec_patches.csv`
+changes on `main`). It reads `drz_sku_virants` read-only, adds PK and BD Mobile
+products that are missing, attaches Daraz product ids, copies specs between
+memory variants of a model, applies the reviewed specs in
+`product_spec_patches.csv` (one row per model; `memory` limits a row to one
+variant) and validates every row. Models still missing valid specs are listed
+in the `product_spec_queue` tab; add their specs to the patch file, or edit
+`product_master` directly and set `spec_status` to `verified`. Rows that are
+`verified` or have `locked` set to `TRUE` are never rewritten by patches. No paid
+API is used. The workflow needs the `GOOGLE_SERVICE_ACCOUNT_JSON` secret and the
+`PRODUCT_MASTER_SHEET_ID` repository variable; the service account needs
+Editor access to the spreadsheet.
 
 Social Voice reads `social_intelligence_master` from the same Google Sheet and
 refreshes its in-process snapshot every 15 minutes. The bundled

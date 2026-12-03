@@ -25,8 +25,12 @@ def meta(snapshot):
     }
 
 
-def filters(snapshot, brand=None, model=None):
+def filters(snapshot, brand=None, model=None, venture=None):
     frame = snapshot.data
+    ventures = [v for v in ["PK", "BD"] if v in set(frame["venture"])]
+    ventures += sorted(set(frame["venture"]) - set(ventures))
+    if venture:
+        frame = frame[frame["venture"] == venture.upper()]
     brands = sorted(frame["brand"].dropna().unique().tolist(), key=str.casefold)
     if brand:
         frame = frame[frame["brand"].isin(brand)]
@@ -40,6 +44,7 @@ def filters(snapshot, brand=None, model=None):
     skus = [
         {
             "skuId": row.sku_id,
+            "venture": row.venture,
             "brand": row.brand,
             "model": row.model,
             "memory": row.memory or None,
@@ -49,7 +54,7 @@ def filters(snapshot, brand=None, model=None):
     ]
     return {
         "options": {
-            "ventures": ["PK"],
+            "ventures": ventures,
             "brands": brands,
             "models": models,
             "memories": memories,
@@ -92,6 +97,9 @@ def compare(snapshot, sku_ids):
             "model": row["model"],
             "memory": _nullable(row["memory"]),
             "productUrl": _nullable(row["product_url"]),
+            "darazUrl": _nullable(row["daraz_url"]),
+            "specStatus": _nullable(row["spec_status"]),
+            "specSources": [url for url in row["spec_source_urls"].split() if url],
             "specs": {
                 target: _nullable(row[source])
                 for target, source in field_map.items()

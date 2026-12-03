@@ -7,6 +7,7 @@ import { productApi } from '../lib/api';
 import type { ProductSkuOption } from '../types/product';
 
 export function ProductIntelligencePage() {
+  const [venture, setVenture] = useState('PK');
   const [brand, setBrand] = useState('');
   const [model, setModel] = useState('');
   const [memory, setMemory] = useState('');
@@ -15,10 +16,11 @@ export function ProductIntelligencePage() {
 
   const params = useMemo(() => {
     const result = new URLSearchParams();
+    result.append('venture', venture);
     if (brand) result.append('brand', brand);
     if (model) result.append('model', model);
     return result;
-  }, [brand, model]);
+  }, [venture, brand, model]);
 
   const filterQuery = useQuery({
     queryKey: ['product-filters', params.toString()],
@@ -34,6 +36,9 @@ export function ProductIntelligencePage() {
   const options = filterQuery.data?.options;
   const visibleSkus = (options?.skus ?? []).filter((sku) => !memory || sku.memory === memory);
 
+  function changeVenture(value: string) {
+    setVenture(value); setBrand(''); setModel(''); setMemory(''); setSkuId('');
+  }
   function changeBrand(value: string) {
     setBrand(value); setModel(''); setMemory(''); setSkuId('');
   }
@@ -70,6 +75,7 @@ export function ProductIntelligencePage() {
       <button type="button" onClick={() => filterQuery.refetch()}>Retry</button>
     </div> : <>
       <ProductSelector
+        ventures={options?.ventures?.length ? options.ventures : ['PK']} venture={venture} onVenture={changeVenture}
         brands={options?.brands ?? []} models={options?.models ?? []}
         memories={options?.memories ?? []} skus={visibleSkus}
         brand={brand} model={model} memory={memory} skuId={skuId} selected={selected}

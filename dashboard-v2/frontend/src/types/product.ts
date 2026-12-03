@@ -6,6 +6,7 @@ export interface ProductMeta {
 
 export interface ProductSkuOption {
   skuId: string;
+  venture: string;
   brand: string;
   model: string;
   memory: string | null;
@@ -42,6 +43,9 @@ export interface ComparedProduct {
   model: string;
   memory: string | null;
   productUrl: string | null;
+  darazUrl: string | null;
+  specStatus: string | null;
+  specSources: string[];
   specs: Record<string, string | number | null>;
 }
 
