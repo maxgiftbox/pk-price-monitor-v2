@@ -2,7 +2,7 @@ gspread
 google-auth
 pandas
 streamlit
-playwright
+playwright==1.62.0
 beautifulsoup4
 requests
 plotly

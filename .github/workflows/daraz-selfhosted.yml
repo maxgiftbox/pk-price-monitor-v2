@@ -8,6 +8,12 @@ jobs:
     runs-on:
       - self-hosted
       - daraz-local
+    timeout-minutes: 180
+
+    env:
+      # The self-hosted Mac already has Chrome. Using it removes the large,
+      # node-sensitive Playwright Chromium download from every crawl.
+      PLAYWRIGHT_BROWSER_CHANNEL: chrome
 
     steps:
       - name: Checkout
@@ -19,12 +25,14 @@ jobs:
           /opt/homebrew/bin/python3.11 -m pip --version
 
       - name: Install dependencies
+        timeout-minutes: 10
         run: |
-          /opt/homebrew/bin/python3.11 -m pip install -r requirements.txt
+          /opt/homebrew/bin/python3.11 -m pip install --disable-pip-version-check --timeout 60 --retries 3 -r requirements.txt
 
-      - name: Install Playwright Chromium
+      - name: Validate Playwright browser
+        timeout-minutes: 3
         run: |
-          /opt/homebrew/bin/python3.11 -m playwright install chromium
+          /opt/homebrew/bin/python3.11 -m scripts.check_playwright_browser
 
       - name: Run full Daraz PK and BD crawl
         env:

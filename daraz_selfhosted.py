@@ -9,6 +9,8 @@ from typing import Any, Dict, Iterable, List, Tuple
 
 from playwright.sync_api import sync_playwright
 
+from playwright_runtime import launch_chromium
+
 from scraper import (
     PRICE_DAILY_COLUMNS,
     PRICE_DAILY_TAB,
@@ -301,7 +303,7 @@ def main() -> None:
 
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
             context = browser.new_context()
 
             def recover_context(current_context: Any) -> Any:

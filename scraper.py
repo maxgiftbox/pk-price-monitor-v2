@@ -16,6 +16,7 @@ from google.auth.exceptions import TransportError as GoogleAuthTransportError
 from google.oauth2.service_account import Credentials
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
+from urllib3.exceptions import ProtocolError as Urllib3ProtocolError
 
 SHEET_NAME = "Mob Price Monitor"
 SKU_MASTER_TAB = "sku_master"
@@ -50,6 +51,10 @@ TRANSIENT_GOOGLE_SHEETS_NETWORK_ERRORS = (
     requests.exceptions.ProxyError,
     requests.exceptions.ConnectionError,
     requests.exceptions.Timeout,
+    requests.exceptions.ChunkedEncodingError,
+    requests.exceptions.ContentDecodingError,
+    Urllib3ProtocolError,
+    http.client.IncompleteRead,
     http.client.RemoteDisconnected,
     ConnectionResetError,
     ConnectionAbortedError,
