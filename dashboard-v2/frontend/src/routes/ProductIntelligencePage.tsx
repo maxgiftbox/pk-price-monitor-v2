@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { ComparisonBoard } from '../features/products/ComparisonBoard';
@@ -13,6 +13,9 @@ export function ProductIntelligencePage() {
   const [memory, setMemory] = useState('');
   const [skuId, setSkuId] = useState('');
   const [selected, setSelected] = useState<ProductSkuOption[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(true);
+  const [differencesOnly, setDifferencesOnly] = useState(false);
+  const onPickerOpen = useCallback((open: boolean) => setPickerOpen(open), []);
 
   const params = useMemo(() => {
     const result = new URLSearchParams();
@@ -57,40 +60,49 @@ export function ProductIntelligencePage() {
   }
 
   return <div className="product-page">
-    <header className="product-page-header">
-      <div>
-        <p className="product-eyebrow">PRODUCT INTELLIGENCE</p>
-        <h1>Compare product specifications</h1>
-        <p className="product-page-subtitle">Select phone variants and review their key features side by side.</p>
+    <header className="product-toolbar">
+      <div className="product-toolbar-title">
+        <h1>Product comparison</h1>
+        <span title="Product data updated">
+          Specs {filterQuery.data?.meta.dataAsOf ?? '—'}{filterQuery.data?.meta.stale ? ' · saved snapshot' : ''}
+        </span>
       </div>
-      <div className="product-data-status">
-        <span>Product data updated</span>
-        <strong>{filterQuery.data?.meta.dataAsOf ?? '—'}</strong>
-        {filterQuery.data?.meta.stale && <em>Saved snapshot</em>}
+      <div className="product-chips">
+        {selected.map((sku) => <button key={sku.skuId} type="button" className="product-chip"
+          onClick={() => setSelected((items) => items.filter((item) => item.skuId !== sku.skuId))} title="Remove from comparison">
+          <span>{sku.venture} · {sku.label}</span><strong aria-hidden="true">×</strong>
+        </button>)}
+      </div>
+      <div className="product-toolbar-actions">
+        {selected.length > 1 && <label className="product-diff-toggle">
+          <input type="checkbox" checked={differencesOnly} onChange={(event) => setDifferencesOnly(event.target.checked)} />
+          Differences only
+        </label>}
+        {selected.length > 0 && <button type="button" className="product-clear-button" onClick={() => setSelected([])}>Clear all</button>}
+        <ProductSelector
+          open={pickerOpen} onOpenChange={onPickerOpen}
+          ventures={options?.ventures?.length ? options.ventures : ['PK']} venture={venture} onVenture={changeVenture}
+          brands={options?.brands ?? []} models={options?.models ?? []}
+          memories={options?.memories ?? []} skus={visibleSkus}
+          brand={brand} model={model} memory={memory} skuId={skuId} selected={selected}
+          onBrand={changeBrand} onModel={changeModel} onMemory={changeMemory} onSku={setSkuId}
+          onAdd={addSku}
+        />
       </div>
     </header>
 
-    {filterQuery.isError && !filterQuery.data ? <div className="product-error-banner">
+    {filterQuery.isError && !filterQuery.data && <div className="product-error-banner">
       <span>Product data is temporarily unavailable.</span>
       <button type="button" onClick={() => filterQuery.refetch()}>Retry</button>
-    </div> : <>
-      <ProductSelector
-        ventures={options?.ventures?.length ? options.ventures : ['PK']} venture={venture} onVenture={changeVenture}
-        brands={options?.brands ?? []} models={options?.models ?? []}
-        memories={options?.memories ?? []} skus={visibleSkus}
-        brand={brand} model={model} memory={memory} skuId={skuId} selected={selected}
-        onBrand={changeBrand} onModel={changeModel} onMemory={changeMemory} onSku={setSkuId}
-        onAdd={addSku} onRemove={(id) => setSelected((items) => items.filter((item) => item.skuId !== id))}
-        onClear={() => setSelected([])}
-      />
-      {comparisonQuery.isError && <div className="product-error-banner">
-        <span>Could not refresh the comparison. The previous result remains visible where available.</span>
-        <button type="button" onClick={() => comparisonQuery.refetch()}>Retry</button>
-      </div>}
-      <ComparisonBoard
-        data={selected.length > 0 ? comparisonQuery.data : undefined}
-        loading={selected.length > 0 && comparisonQuery.isLoading}
-      />
-    </>}
+    </div>}
+    {comparisonQuery.isError && <div className="product-error-banner">
+      <span>Could not refresh the comparison. The previous result remains visible where available.</span>
+      <button type="button" onClick={() => comparisonQuery.refetch()}>Retry</button>
+    </div>}
+    <ComparisonBoard
+      data={selected.length > 0 ? comparisonQuery.data : undefined}
+      loading={selected.length > 0 && comparisonQuery.isLoading}
+      differencesOnly={differencesOnly}
+    />
   </div>;
 }
