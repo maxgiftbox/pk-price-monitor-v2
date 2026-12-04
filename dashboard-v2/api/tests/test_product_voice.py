@@ -87,6 +87,8 @@ def test_compare_endpoint_returns_voice_and_survives_missing_reviews():
     cv = Snapshot(data=reviews(), generated_at=datetime.now(timezone.utc))
     app.state.product_repository = type("Repo", (), {"get": lambda self: snap})()
     app.state.consumer_voice_repository = type("Repo", (), {"get": lambda self: cv})()
+    empty = Snapshot(data=pd.DataFrame(), generated_at=datetime.now(timezone.utc))
+    app.state.repository = type("Repo", (), {"get": lambda self: empty})()
     app.state.response_cache.clear()
     client = TestClient(app)
 

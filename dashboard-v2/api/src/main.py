@@ -8,7 +8,7 @@ import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from dotenv import load_dotenv
@@ -34,6 +34,7 @@ from src.data_sources.social_intelligence import SocialIntelligenceRepository
 from src.services.consumer_voice import dashboard as consumer_voice_dashboard
 from src.services.consumer_voice import filters as consumer_voice_filters
 from src.services.product import compare as product_compare
+from src.services.product_price import prepare_mrp_index, product_mrp
 from src.services.product import filters as product_filters
 from src.services.product_voice import prepare_review_index, product_voice
 from src.services.response_cache import ResponseCache
@@ -637,15 +638,32 @@ def product_filter_options(
     )
 
 
+_MRP_INDEX: dict[str, Any] = {}
+
+
+def _mrp_index(prices):
+    """Daraz MRP rows of the current Pricing snapshot, built once per snapshot."""
+    stamp = prices.generated_at.isoformat()
+    if _MRP_INDEX.get("stamp") != stamp:
+        _MRP_INDEX.update(stamp=stamp, index=prepare_mrp_index(prices.data))
+    return _MRP_INDEX["index"]
+
+
 @app.get("/api/products/compare")
 def product_comparison(
     skuId: list[str] = Query(..., min_length=1, max_length=6),
 ):
     snapshot = app.state.product_repository.get()
     reviews = app.state.consumer_voice_repository.get()
+    try:
+        prices = app.state.repository.get()
+    except Exception as exc:  # Pricing must never break the spec comparison
+        print("===== PRODUCT MRP ERROR =====", repr(exc))
+        prices = None
     key = (
         *_cache_key("product-compare", snapshot, _values(skuId)),
         reviews.generated_at.isoformat(),
+        prices.generated_at.isoformat() if prices is not None else "",
     )
 
     def build():
@@ -654,8 +672,15 @@ def product_comparison(
         except Exception as exc:  # Consumer Voice must never break the spec comparison
             print("===== PRODUCT VOICE ERROR =====", repr(exc))
             voice = {}
-        payload = product_compare(snapshot, skuId, voice)
+        try:
+            mrp = product_mrp(_mrp_index(prices), snapshot.data, _values(skuId)) if prices is not None else {}
+        except Exception as exc:
+            print("===== PRODUCT MRP ERROR =====", repr(exc))
+            mrp = {}
+        payload = product_compare(snapshot, skuId, voice, mrp)
         payload["meta"]["voiceAsOf"] = _consumer_voice_meta(reviews).get("dataAsOf")
+        dates = [item["asOf"] for item in mrp.values()]
+        payload["meta"]["priceAsOf"] = max(dates) if dates else None
         return payload
 
     return app.state.response_cache.get_or_compute(key, build)
