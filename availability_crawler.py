@@ -17,6 +17,8 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
+from playwright_runtime import launch_chromium
+
 from scraper import SHEET_NAME, get_gspread_client, google_sheets_retry
 
 
@@ -778,7 +780,7 @@ def _init_fallback_worker() -> None:
     """Give each process its own Playwright driver, Chromium, and browser context."""
     global _fallback_playwright, _fallback_browser, _fallback_context
     _fallback_playwright = sync_playwright().start()
-    _fallback_browser = _fallback_playwright.chromium.launch(headless=True)
+    _fallback_browser = launch_chromium(_fallback_playwright)
     _fallback_context = create_browser_context(_fallback_browser)
     atexit.register(_close_fallback_worker)
 
@@ -878,7 +880,7 @@ def main() -> None:
         results_by_sku: Dict[str, Dict[str, Any]] = {}
         fallback_sources: List[Dict[str, Any]] = []
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
+            browser = launch_chromium(playwright)
             context = create_browser_context(browser)
 
             def recover_context(current_context: Any) -> Any:
