@@ -6,7 +6,7 @@ on:
     - cron: "0 22 * * 0"
   push:
     branches: [main]
-    paths: [product_spec_patches.csv]
+    paths: [product_spec_patches.csv, product_sync.py]
   workflow_dispatch:
     inputs:
       dry_run:
