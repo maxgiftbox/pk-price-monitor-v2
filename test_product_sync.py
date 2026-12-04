@@ -241,3 +241,25 @@ def test_unlinked_empty_rows_from_earlier_runs_are_dropped():
     built = ps.build(rows, products, [], "2026-12-10", ps.SyncStats())
     assert sorted(r["standard_model_memory"] or r["model"] for r in built) == [
         "Itel A300", "Samsung Galaxy A06", "Samsung Galaxy S26+ 256GB"]
+
+
+def test_5g_plus_is_the_5g_model_and_its_stray_duplicate_is_dropped():
+    assert ps.model_key("Infinix HOT 70 Pro 5G+") == ps.model_key("Infinix HOT 70 Pro 5G")
+    assert ps.model_key("Tecno Spark 40 Pro+") != ps.model_key("Tecno Spark 40 Pro")
+
+    def hot70(model, **values):
+        return master_row(venture="BD", brand="Infinix", model=model, memory="8/128",
+                          standard_model_memory=f"{model} 8/128",
+                          sku_id="bd-infinix-infinix-hot-70-pro-5g-8-128", **values)
+
+    rows = [
+        # Created by an earlier run that did not recognise "5G+"; selfie camera missing.
+        hot70("Infinix HOT 70 Pro 5G+", **{**GOOD_SPECS, "selfie_camera": "", "selfie_camera_mp": ""},
+              first_seen="2026-12-03", daraz_product_ids="1587201978"),
+        hot70("Infinix HOT 70 Pro 5G", **GOOD_SPECS, first_seen="2026-11-01",
+              daraz_product_ids="1587201978"),
+    ]
+    products = [ps.SourceProduct("BD", "1587201978", "Infinix", "Infinix HOT 70 Pro 5G+", "8/128", "u", "n")]
+    built = ps.build(rows, products, [], "2026-12-10", ps.SyncStats())
+    assert [(r["model"], r["daraz_product_ids"], r["spec_status"]) for r in built] == [
+        ("Infinix HOT 70 Pro 5G", "1587201978", "auto")]

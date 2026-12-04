@@ -138,7 +138,9 @@ def display_model(brand: str, raw_model: str) -> str:
 
 
 def model_key(model: Any, loose: bool = False) -> str:
-    words = [word for word in re.split(r"[\s\-_]+", _text(model).casefold()) if word]
+    # "5G+" is a network label ("Infinix HOT 70 Pro 5G+"), not the Plus model.
+    text = re.sub(r"\b([45]g)\+", r"\1", _text(model).casefold())
+    words = [word for word in re.split(r"[\s\-_]+", text) if word]
     words = [word for word in words if word not in MODEL_NOISE]
     key = re.sub(r"[^a-z0-9+]", "", "".join(words).replace("plus", "+"))
     if loose:
@@ -290,6 +292,15 @@ def seed_rows(records: Iterable[dict[str, Any]], today: str) -> list[dict[str, A
     return rows
 
 
+STATUS_RANK = {STATUS_VERIFIED: 0, STATUS_AUTO: 1, STATUS_REVIEW: 2, STATUS_PENDING: 3}
+
+
+def _row_preference(row: dict[str, Any]) -> tuple[int, int, str]:
+    """Locked and verified rows first, then the best specs, then the oldest row."""
+    return (0 if _is_locked(row) else 1, STATUS_RANK.get(row.get("spec_status", ""), 4),
+            _text(row.get("first_seen")) or "0")
+
+
 def _find_row(rows: list[dict[str, Any]], venture: str, product: SourceProduct) -> dict[str, Any] | None:
     for loose in (False, True):
         key = model_key(product.model, loose)
@@ -300,6 +311,7 @@ def _find_row(rows: list[dict[str, Any]], venture: str, product: SourceProduct) 
         ]
         if not candidates:
             continue
+        candidates.sort(key=_row_preference)
         exact = [row for row in candidates if row["memory"] == product.memory]
         if exact:
             return exact[0]
@@ -486,6 +498,14 @@ def build(rows: list[dict[str, Any]], products: list[SourceProduct], patches: li
     rows = [
         row for row in rows
         if row["daraz_product_ids"] or has_specs(row) or _is_locked(row)
+        or row.get("spec_status") == STATUS_VERIFIED
+    ]
+    # Also drop unlinked duplicates of a linked row (same SKU id), e.g. a row created
+    # for "HOT 70 Pro 5G+" before it was recognised as "HOT 70 Pro 5G".
+    linked = {row["sku_id"] for row in rows if row["daraz_product_ids"]}
+    rows = [
+        row for row in rows
+        if row["daraz_product_ids"] or row["sku_id"] not in linked or _is_locked(row)
         or row.get("spec_status") == STATUS_VERIFIED
     ]
     refresh_statuses(rows)
