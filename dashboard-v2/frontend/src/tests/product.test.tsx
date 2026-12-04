@@ -1,9 +1,11 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, test } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
 
 afterEach(cleanup);
 
 import { ComparisonBoard } from '../features/products/ComparisonBoard';
+import { ProductIntelligencePage } from '../routes/ProductIntelligencePage';
 import type { ProductComparisonResponse } from '../types/product';
 
 const comparison: ProductComparisonResponse = {
@@ -93,4 +95,53 @@ test('shows Consumer Voice metrics, group signals and a link to the reviews', ()
 test('says when no reviews are linked', () => {
   render(<ComparisonBoard data={comparison} loading={false} />);
   expect(screen.getByText('No Daraz reviews are linked to these products yet.')).toBeInTheDocument();
+});
+
+test('collapses a group and hides identical rows with "differences only"', () => {
+  const same: ProductComparisonResponse = {
+    ...comparison,
+    groups: [
+      ...comparison.groups,
+      { id: 'battery', label: 'Battery & Charging', fields: [{ key: 'battery', label: 'Battery' }] },
+    ],
+    products: comparison.products.map((product) => ({ ...product, specs: { ...product.specs, battery: '5000 mAh' } })),
+  };
+  const { rerender } = render(<ComparisonBoard data={same} loading={false} />);
+  expect(screen.getByText('Battery')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /Display/ }));
+  expect(screen.getByRole('button', { name: /Display/ })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText('AMOLED')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Display/ }));
+  expect(screen.getByText('AMOLED')).toBeInTheDocument();
+
+  rerender(<ComparisonBoard data={same} loading={false} differencesOnly />);
+  expect(screen.queryByText('Battery')).not.toBeInTheDocument();
+  expect(screen.getByText('AMOLED')).toBeInTheDocument();
+});
+
+test('picks products from the "Add product" popover', async () => {
+  const fetchMock = vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(
+    url.includes('/compare') ? comparison : {
+      options: {
+        ventures: ['PK'], brands: ['Samsung'], models: ['Galaxy A56'], memories: ['8/256'],
+        skus: [{ skuId: 'pk-samsung-galaxy-a56-8-256', venture: 'PK', brand: 'Samsung', model: 'Galaxy A56', memory: '8/256', label: 'Galaxy A56 8/256' }],
+      },
+      meta: comparison.meta,
+    },
+  ), { headers: { 'Content-Type': 'application/json' } })));
+  vi.stubGlobal('fetch', fetchMock);
+  render(<QueryClientProvider client={new QueryClient()}><ProductIntelligencePage /></QueryClientProvider>);
+
+  const dialog = await screen.findByRole('dialog', { name: /Add a product/ });
+  fireEvent.change(await within(dialog).findByLabelText('Brand'), { target: { value: 'Samsung' } });
+  fireEvent.change(within(dialog).getByLabelText('Model'), { target: { value: 'Galaxy A56' } });
+  await within(dialog).findByRole('option', { name: 'Galaxy A56 8/256' });
+  fireEvent.change(within(dialog).getByLabelText('SKU'), { target: { value: 'pk-samsung-galaxy-a56-8-256' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add to comparison' }));
+  expect(await screen.findByRole('button', { name: /PK · Galaxy A56 8\/256/ })).toBeInTheDocument();
+
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  vi.unstubAllGlobals();
 });

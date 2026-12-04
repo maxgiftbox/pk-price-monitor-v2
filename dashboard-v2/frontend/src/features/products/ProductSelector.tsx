@@ -1,6 +1,10 @@
+import { useEffect, useRef } from 'react';
+
 import type { ProductSkuOption } from '../../types/product';
 
 interface Props {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   ventures: string[];
   venture: string;
   onVenture: (value: string) => void;
@@ -18,8 +22,6 @@ interface Props {
   onMemory: (value: string) => void;
   onSku: (value: string) => void;
   onAdd: () => void;
-  onRemove: (skuId: string) => void;
-  onClear: () => void;
 }
 
 function SelectField({ label, value, options, onChange, disabled = false }: {
@@ -38,17 +40,33 @@ function SelectField({ label, value, options, onChange, disabled = false }: {
   </label>;
 }
 
+/** "Add product" button with the Market → Brand → Model → Memory → SKU filters in a popover. */
 export function ProductSelector(props: Props) {
-  return <section className="product-selector-card">
-    <div className="product-card-heading">
-      <div>
-        <p className="product-eyebrow">PRODUCT SELECTION</p>
-        <h2>Choose products to compare</h2>
-      </div>
-      <span className="product-selection-count">{props.selected.length}/6 selected</span>
-    </div>
+  const ref = useRef<HTMLDivElement>(null);
+  const { open, onOpenChange } = props;
 
-    <div className="product-selector-grid">
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !ref.current?.contains(event.target as Node)) {
+        onOpenChange(false);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open, onOpenChange]);
+
+  const full = props.selected.length >= 6;
+  return <div className="product-picker" ref={ref}>
+    <button type="button" className="product-picker-button" aria-expanded={open} aria-haspopup="dialog"
+      onClick={() => onOpenChange(!open)} disabled={full && !open} title={full ? 'Up to six products can be compared' : undefined}>
+      + Add product
+    </button>
+    {open && <div className="product-picker-popover" role="dialog" aria-label="Add a product to the comparison">
       <label className="product-select-field">
         <span>Market</span>
         <select value={props.venture} onChange={(event) => props.onVenture(event.target.value)}>
@@ -64,20 +82,10 @@ export function ProductSelector(props: Props) {
       <SelectField label="SKU" value={props.skuId} onChange={props.onSku} disabled={!props.model}
         options={props.skus.map((sku) => ({ value: sku.skuId, label: sku.label }))} />
       <button className="product-add-button" type="button" onClick={props.onAdd}
-        disabled={!props.skuId || props.selected.length >= 6 || props.selected.some((item) => item.skuId === props.skuId)}>
+        disabled={!props.skuId || full || props.selected.some((item) => item.skuId === props.skuId)}>
         Add to comparison
       </button>
-    </div>
-
-    {props.selected.length > 0 && <div className="product-selected-row">
-      <div className="product-chips">
-        {props.selected.map((sku) => <button key={sku.skuId} type="button" className="product-chip"
-          onClick={() => props.onRemove(sku.skuId)} title="Remove from comparison">
-          <span>{sku.venture} · {sku.label}</span><strong aria-hidden="true">×</strong>
-        </button>)}
-      </div>
-      <button type="button" className="product-clear-button" onClick={props.onClear}>Clear all</button>
+      <p className="product-picker-hint">{props.selected.length}/6 selected · the panel stays open so you can add several</p>
     </div>}
-  </section>;
+  </div>;
 }
-
