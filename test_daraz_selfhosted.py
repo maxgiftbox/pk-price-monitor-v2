@@ -120,12 +120,13 @@ class GoogleSheetsRetryTests(unittest.TestCase):
             requests.exceptions.ProxyError("proxy"),
             requests.exceptions.ConnectionError("connection reset"),
             requests.exceptions.Timeout("timed out"),
+            requests.exceptions.ChunkedEncodingError("response ended prematurely"),
         ):
             with self.subTest(error=type(error).__name__):
                 operation = MagicMock(side_effect=[error, "ok"])
                 self.assertEqual(google_sheets_retry(operation), "ok")
                 self.assertEqual(operation.call_count, 2)
-        self.assertEqual(sleep.call_count, 3)
+        self.assertEqual(sleep.call_count, 4)
 
     @patch("scraper.time.sleep")
     def test_transport_error_is_raised_after_max_attempts(self, sleep):
