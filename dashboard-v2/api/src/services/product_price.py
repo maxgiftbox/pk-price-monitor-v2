@@ -1,8 +1,9 @@
 """MRP from the Pricing crawl (`price_daily`) for the products on the comparison board.
 
-The MRP is the `original_price` of the SKU's most recent `price_daily` row on any
-platform, so a Daraz listing that stopped working does not leave an old price behind;
-Daraz wins when several platforms were crawled that day. Rows are linked to a product
+Only the SKU's most recent `price_daily` crawl date counts: the Daraz MRP
+(`original_price`) of that day, else the same market's PriceOye or Pickaboo MRP of that
+day, else no MRP. An older date is never used, so a Daraz listing that stopped working
+does not leave an old price behind. Rows are linked to a product
 SKU by the Pricing product identity (country + brand + standard model + memory, the same
 slug as the Product `sku_id`) or by the Daraz item id in a Daraz product URL (the weekly
 Product Master sync stores the SKU's ids in `daraz_product_ids`).
@@ -16,6 +17,7 @@ import pandas as pd
 
 from src.domain.pricing import product_id
 
+PLATFORM_ORDER = ("daraz", "priceoye", "pickaboo")
 DARAZ_ITEM_ID = re.compile(r"[/-]i(\d{5,})(?:-s\d+)?\.html", re.I)
 
 
@@ -25,14 +27,11 @@ def _item_id(url: Any) -> str:
 
 
 def prepare_mrp_index(prices: pd.DataFrame) -> pd.DataFrame:
-    """Rows with an MRP, keyed by Pricing product id and (Daraz only) by Daraz item id."""
+    """Crawled rows (with or without an MRP), keyed by Pricing product id and (Daraz only) by item id."""
     columns = ["item_id", "price_product_id", "platform", "crawl_date", "mrp"]
     if prices.empty or "original_price" not in prices:
         return pd.DataFrame(columns=columns)
-    rows = prices[
-        pd.to_numeric(prices["original_price"], errors="coerce").gt(0)
-        & prices["crawl_date"].notna()
-    ]
+    rows = prices[prices["crawl_date"].notna()]
     if rows.empty:
         return pd.DataFrame(columns=columns)
     platform = rows["platform"].astype(str).str.strip().str.casefold()
@@ -44,7 +43,7 @@ def prepare_mrp_index(prices: pd.DataFrame) -> pd.DataFrame:
         ],
         "platform": platform,
         "crawl_date": rows["crawl_date"],
-        "mrp": pd.to_numeric(rows["original_price"], errors="coerce"),
+        "mrp": pd.to_numeric(rows["original_price"], errors="coerce").where(lambda v: v > 0),
     })
 
 
@@ -68,9 +67,11 @@ def product_mrp(index: pd.DataFrame, products: pd.DataFrame, sku_ids: list[str])
         if matches.empty:
             continue
         latest = matches["crawl_date"].max()
-        day = matches[matches["crawl_date"] == latest]
-        platform = "daraz" if day["platform"].eq("daraz").any() else day["platform"].iloc[0]
-        # Several listings of one SKU can show different MRPs; use the typical one.
-        mrp = float(day.loc[day["platform"] == platform, "mrp"].median())
-        result[sku_id] = {"mrp": round(mrp), "asOf": str(latest), "platform": platform}
+        day = matches[(matches["crawl_date"] == latest) & matches["mrp"].notna()]
+        for platform in PLATFORM_ORDER:
+            mrps = day.loc[day["platform"] == platform, "mrp"]
+            if not mrps.empty:
+                # Several listings of one SKU can show different MRPs; use the typical one.
+                result[sku_id] = {"mrp": round(float(mrps.median())), "asOf": str(latest), "platform": platform}
+                break
     return result

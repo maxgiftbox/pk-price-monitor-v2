@@ -26,9 +26,13 @@ def prices() -> pd.DataFrame:
         price("Daraz", "PK", "realme", "realme Note 70", "4/128", 30000, "2026-12-02"),
         price("Daraz", "PK", "realme", "realme Note 70", "4/128", 32000, "2026-12-02"),
         price("Daraz", "PK", "realme", "realme Note 70", "4/128", 99999, "2026-11-01"),
+        # Latest day has no MRP anywhere → blank, the older MRP is not used.
+        price("Daraz", "PK", "realme", "realme Note 70", "4/64", 20000, "2026-11-01"),
+        price("Daraz", "PK", "realme", "realme Note 70", "4/64", 0, "2026-12-02"),
+        price("PriceOye", "PK", "realme", "realme Note 70", "4/64", 0, "2026-12-02"),
         # Same day on another platform: Daraz wins.
         price("PriceOye", "PK", "realme", "realme Note 70", "4/128", 28000, "2026-12-02"),
-        # Daraz listing broken since November (empty MRP) → PriceOye's newer MRP is used.
+        # Latest day's Daraz MRP is empty → that day's PriceOye MRP is used.
         price("Daraz", "PK", "Vivo", "Vivo Y05", "4/64", 24000, "2026-11-01"),
         price("Daraz", "PK", "Vivo", "Vivo Y05", "4/64", 0, "2026-12-02"),
         price("PriceOye", "PK", "Vivo", "Vivo Y05", "4/64", 25000, "2026-12-02"),
@@ -43,7 +47,8 @@ def test_item_id_from_daraz_url():
 
 def test_mrp_links_by_item_id_then_identity_and_uses_latest_crawl():
     result = product_mrp(prepare_mrp_index(prices()), products(), [
-        "bd-honor-honor-400-pro-12-512", "pk-realme-realme-note-70-4-128", "pk-vivo-vivo-y05-4-64"])
+        "bd-honor-honor-400-pro-12-512", "pk-realme-realme-note-70-4-128", "pk-vivo-vivo-y05-4-64",
+        "pk-realme-realme-note-70-4-64"])
     assert result == {
         "bd-honor-honor-400-pro-12-512": {"mrp": 72000, "asOf": "2026-12-01", "platform": "daraz"},
         "pk-realme-realme-note-70-4-128": {"mrp": 31000, "asOf": "2026-12-02", "platform": "daraz"},
