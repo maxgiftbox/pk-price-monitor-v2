@@ -1,6 +1,7 @@
 export interface ProductMeta {
   dataAsOf: string | null;
   voiceAsOf?: string | null;
+  priceAsOf?: string | null;
   cacheGeneratedAt: string;
   stale: boolean;
 }
@@ -80,6 +81,7 @@ export interface ComparedProduct {
   specStatus: string | null;
   specSources: string[];
   voice?: ProductVoice | null;
+  mrpAsOf?: string | null;
   specs: Record<string, string | number | null>;
 }
 

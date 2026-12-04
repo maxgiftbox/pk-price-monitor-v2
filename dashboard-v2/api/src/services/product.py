@@ -64,7 +64,7 @@ def filters(snapshot, brand=None, model=None, venture=None):
     }
 
 
-def compare(snapshot, sku_ids, voice=None):
+def compare(snapshot, sku_ids, voice=None, mrp=None):
     requested = list(dict.fromkeys(sku_ids))
     frame = snapshot.data.set_index("sku_id", drop=False)
     products = []
@@ -90,6 +90,11 @@ def compare(snapshot, sku_ids, voice=None):
         if sku_id not in frame.index:
             continue
         row = frame.loc[sku_id]
+        specs = {target: _nullable(row[source]) for target, source in field_map.items()}
+        price = (mrp or {}).get(sku_id)
+        if price:
+            # The Daraz MRP from the Pricing crawl is fresher than the sheet's manual value.
+            specs["mrpPrice"] = price["mrp"]
         products.append({
             "skuId": sku_id,
             "venture": row["venture"],
@@ -101,10 +106,8 @@ def compare(snapshot, sku_ids, voice=None):
             "specStatus": _nullable(row["spec_status"]),
             "specSources": [url for url in row["spec_source_urls"].split() if url],
             "voice": (voice or {}).get(sku_id),
-            "specs": {
-                target: _nullable(row[source])
-                for target, source in field_map.items()
-            },
+            "mrpAsOf": price["asOf"] if price else None,
+            "specs": specs,
         })
     missing = [sku_id for sku_id in requested if sku_id not in frame.index]
     return {

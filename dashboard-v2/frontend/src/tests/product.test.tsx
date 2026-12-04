@@ -92,6 +92,23 @@ test('shows Consumer Voice metrics, group signals and a link to the reviews', ()
     .toHaveAttribute('href', '/consumer-voice?venture=PK&productId=111&productId=112');
 });
 
+test('shows the Daraz MRP from Pricing in local currency', () => {
+  const priced: ProductComparisonResponse = {
+    ...comparison,
+    groups: [{ id: 'commercial', label: 'Commercial', fields: [{ key: 'mrpPrice', label: 'MRP' }] }, ...comparison.groups.slice(1)],
+    products: comparison.products.map((product, index) => ({
+      ...product,
+      mrpAsOf: index === 0 ? '2026-12-03' : null,
+      specs: { ...product.specs, mrpPrice: index === 0 ? 129999 : null },
+    })),
+    meta: { ...comparison.meta, priceAsOf: '2026-12-03' },
+  };
+  render(<ComparisonBoard data={priced} loading={false} />);
+  expect(screen.getByText('PKR 129,999')).toHaveAttribute('title', 'Daraz MRP from the Pricing crawl on 2026-12-03');
+  expect(screen.getByText(/Daraz MRP as of 2026-12-03/)).toBeInTheDocument();
+  expect(screen.getByText('—')).toBeInTheDocument();
+});
+
 test('says when no reviews are linked', () => {
   render(<ComparisonBoard data={comparison} loading={false} />);
   expect(screen.getByText('No Daraz reviews are linked to these products yet.')).toBeInTheDocument();

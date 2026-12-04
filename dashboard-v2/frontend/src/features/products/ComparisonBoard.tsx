@@ -7,6 +7,21 @@ function displayValue(value: string | number | null | undefined, suffix?: string
   return suffix && typeof value === 'number' ? `${value} ${suffix}` : String(value);
 }
 
+const CURRENCY: Record<string, string> = { PK: 'PKR', BD: 'BDT' };
+
+function priceValue(value: string | number | null | undefined, venture: string) {
+  if (typeof value !== 'number') return displayValue(value);
+  return `${CURRENCY[venture] ?? ''} ${value.toLocaleString('en-US')}`.trim();
+}
+
+function SpecCell({ product, field }: { product: ComparedProduct; field: { key: string; suffix?: string } }) {
+  const value = product.specs[field.key];
+  if (field.key !== 'mrpPrice') return <>{displayValue(value, field.suffix)}</>;
+  return <span title={product.mrpAsOf ? `Daraz MRP from the Pricing crawl on ${product.mrpAsOf}` : undefined}>
+    {priceValue(value, product.venture)}
+  </span>;
+}
+
 const percent = (value: number | null) => (value === null ? '—' : `${Math.round(value * 100)}%`);
 
 export function consumerVoiceLink(product: ComparedProduct) {
@@ -102,6 +117,8 @@ export function ComparisonBoard({ data, loading, differencesOnly = false }: {
   const hasGroupSignals = (groupId: string) => data.products.some((product) => product.voice?.groupSignals[groupId]?.mentions);
   const columns = data.products.length + 1;
   const voiceCollapsed = collapsed.has('voice');
+  const groupNote = (groupId: string) => (groupId === 'commercial' && data.meta.priceAsOf
+    ? <span className="product-voice-asof"> · Daraz MRP as of {data.meta.priceAsOf}</span> : null);
 
   return <section className="product-board-card">
     <div className="product-table-scroll">
@@ -145,7 +162,7 @@ export function ComparisonBoard({ data, loading, differencesOnly = false }: {
             const heading = hasGroupSignals(group.id)
               ? <tr className="product-group-row" key={`${group.id}-heading`}>
                 <th className="product-spec-column">
-                  <GroupToggle label={group.label} collapsed={isCollapsed} onToggle={() => toggle(group.id)} />
+                  <GroupToggle label={group.label} collapsed={isCollapsed} onToggle={() => toggle(group.id)} extra={groupNote(group.id)} />
                 </th>
                 {data.products.map((product) => <td key={`${product.skuId}-${group.id}-signal`}>
                   <GroupSignal voice={product.voice} groupId={group.id} />
@@ -153,7 +170,7 @@ export function ComparisonBoard({ data, loading, differencesOnly = false }: {
               </tr>
               : <tr className="product-group-row" key={`${group.id}-heading`}>
                 <th colSpan={columns}>
-                  <GroupToggle label={group.label} collapsed={isCollapsed} onToggle={() => toggle(group.id)} />
+                  <GroupToggle label={group.label} collapsed={isCollapsed} onToggle={() => toggle(group.id)} extra={groupNote(group.id)} />
                 </th>
               </tr>;
             return [
@@ -161,7 +178,7 @@ export function ComparisonBoard({ data, loading, differencesOnly = false }: {
               ...(isCollapsed ? [] : group.fields.map((field) => <tr key={`${group.id}-${field.key}`}>
                 <th className="product-spec-column">{field.label}</th>
                 {data.products.map((product) => <td key={`${product.skuId}-${field.key}`}>
-                  {displayValue(product.specs[field.key], field.suffix)}
+                  <SpecCell product={product} field={field} />
                 </td>)}
               </tr>)),
             ];
