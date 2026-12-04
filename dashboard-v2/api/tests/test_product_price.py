@@ -26,9 +26,12 @@ def prices() -> pd.DataFrame:
         price("Daraz", "PK", "realme", "realme Note 70", "4/128", 30000, "2026-12-02"),
         price("Daraz", "PK", "realme", "realme Note 70", "4/128", 32000, "2026-12-02"),
         price("Daraz", "PK", "realme", "realme Note 70", "4/128", 99999, "2026-11-01"),
-        # Competitor rows and rows without an MRP are ignored.
-        price("PriceOye", "PK", "Vivo", "Vivo Y05", "4/64", 25000, "2026-12-02"),
+        # Same day on another platform: Daraz wins.
+        price("PriceOye", "PK", "realme", "realme Note 70", "4/128", 28000, "2026-12-02"),
+        # Daraz listing broken since November (empty MRP) → PriceOye's newer MRP is used.
+        price("Daraz", "PK", "Vivo", "Vivo Y05", "4/64", 24000, "2026-11-01"),
         price("Daraz", "PK", "Vivo", "Vivo Y05", "4/64", 0, "2026-12-02"),
+        price("PriceOye", "PK", "Vivo", "Vivo Y05", "4/64", 25000, "2026-12-02"),
     ])
 
 
@@ -42,8 +45,9 @@ def test_mrp_links_by_item_id_then_identity_and_uses_latest_crawl():
     result = product_mrp(prepare_mrp_index(prices()), products(), [
         "bd-honor-honor-400-pro-12-512", "pk-realme-realme-note-70-4-128", "pk-vivo-vivo-y05-4-64"])
     assert result == {
-        "bd-honor-honor-400-pro-12-512": {"mrp": 72000, "asOf": "2026-12-01"},
-        "pk-realme-realme-note-70-4-128": {"mrp": 31000, "asOf": "2026-12-02"},
+        "bd-honor-honor-400-pro-12-512": {"mrp": 72000, "asOf": "2026-12-01", "platform": "daraz"},
+        "pk-realme-realme-note-70-4-128": {"mrp": 31000, "asOf": "2026-12-02", "platform": "daraz"},
+        "pk-vivo-vivo-y05-4-64": {"mrp": 25000, "asOf": "2026-12-02", "platform": "priceoye"},
     }
     assert product_mrp(prepare_mrp_index(pd.DataFrame()), products(), ["x"]) == {}
 
@@ -61,8 +65,10 @@ def test_compare_endpoint_fills_mrp_and_survives_pricing_failure():
     payload = client.get("/api/products/compare", params=params).json()
     assert payload["products"][0]["specs"]["mrpPrice"] == 72000
     assert payload["products"][0]["mrpAsOf"] == "2026-12-01"
-    assert payload["products"][1]["specs"]["mrpPrice"] is None
-    assert payload["meta"]["priceAsOf"] == "2026-12-01"
+    assert payload["products"][0]["mrpSource"] == "daraz"
+    assert payload["products"][1]["specs"]["mrpPrice"] == 25000
+    assert payload["products"][1]["mrpSource"] == "priceoye"
+    assert payload["meta"]["priceAsOf"] == "2026-12-02"
 
     def fail(self):
         raise RuntimeError("sheet unavailable")

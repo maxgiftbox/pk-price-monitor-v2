@@ -82,6 +82,7 @@ export interface ComparedProduct {
   specSources: string[];
   voice?: ProductVoice | null;
   mrpAsOf?: string | null;
+  mrpSource?: string | null;
   specs: Record<string, string | number | null>;
 }
 

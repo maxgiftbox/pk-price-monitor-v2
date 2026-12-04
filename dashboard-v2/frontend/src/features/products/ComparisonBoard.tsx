@@ -8,6 +8,7 @@ function displayValue(value: string | number | null | undefined, suffix?: string
 }
 
 const CURRENCY: Record<string, string> = { PK: 'PKR', BD: 'BDT' };
+const PLATFORM: Record<string, string> = { daraz: 'Daraz', priceoye: 'PriceOye', pickaboo: 'Pickaboo' };
 
 function priceValue(value: string | number | null | undefined, venture: string) {
   if (typeof value !== 'number') return displayValue(value);
@@ -17,7 +18,8 @@ function priceValue(value: string | number | null | undefined, venture: string) 
 function SpecCell({ product, field }: { product: ComparedProduct; field: { key: string; suffix?: string } }) {
   const value = product.specs[field.key];
   if (field.key !== 'mrpPrice') return <>{displayValue(value, field.suffix)}</>;
-  return <span title={product.mrpAsOf ? `Daraz MRP from the Pricing crawl on ${product.mrpAsOf}` : undefined}>
+  const source = product.mrpSource ? PLATFORM[product.mrpSource] ?? product.mrpSource : 'Pricing';
+  return <span title={product.mrpAsOf ? `MRP on ${source}, Pricing crawl of ${product.mrpAsOf}` : undefined}>
     {priceValue(value, product.venture)}
   </span>;
 }
@@ -118,7 +120,7 @@ export function ComparisonBoard({ data, loading, differencesOnly = false }: {
   const columns = data.products.length + 1;
   const voiceCollapsed = collapsed.has('voice');
   const groupNote = (groupId: string) => (groupId === 'commercial' && data.meta.priceAsOf
-    ? <span className="product-voice-asof"> · Daraz MRP as of {data.meta.priceAsOf}</span> : null);
+    ? <span className="product-voice-asof"> · MRP from the latest Pricing crawl ({data.meta.priceAsOf})</span> : null);
 
   return <section className="product-board-card">
     <div className="product-table-scroll">

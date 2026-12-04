@@ -99,13 +99,14 @@ test('shows the Daraz MRP from Pricing in local currency', () => {
     products: comparison.products.map((product, index) => ({
       ...product,
       mrpAsOf: index === 0 ? '2026-12-03' : null,
+      mrpSource: index === 0 ? 'priceoye' : null,
       specs: { ...product.specs, mrpPrice: index === 0 ? 129999 : null },
     })),
     meta: { ...comparison.meta, priceAsOf: '2026-12-03' },
   };
   render(<ComparisonBoard data={priced} loading={false} />);
-  expect(screen.getByText('PKR 129,999')).toHaveAttribute('title', 'Daraz MRP from the Pricing crawl on 2026-12-03');
-  expect(screen.getByText(/Daraz MRP as of 2026-12-03/)).toBeInTheDocument();
+  expect(screen.getByText('PKR 129,999')).toHaveAttribute('title', 'MRP on PriceOye, Pricing crawl of 2026-12-03');
+  expect(screen.getByText(/MRP from the latest Pricing crawl \(2026-12-03\)/)).toBeInTheDocument();
   expect(screen.getByText('—')).toBeInTheDocument();
 });
 
