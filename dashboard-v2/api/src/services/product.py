@@ -93,7 +93,7 @@ def compare(snapshot, sku_ids, voice=None, mrp=None):
         specs = {target: _nullable(row[source]) for target, source in field_map.items()}
         price = (mrp or {}).get(sku_id)
         if price:
-            # The Daraz MRP from the Pricing crawl is fresher than the sheet's manual value.
+            # The MRP from the Pricing crawl is fresher than the sheet's manual value.
             specs["mrpPrice"] = price["mrp"]
         products.append({
             "skuId": sku_id,
@@ -107,6 +107,7 @@ def compare(snapshot, sku_ids, voice=None, mrp=None):
             "specSources": [url for url in row["spec_source_urls"].split() if url],
             "voice": (voice or {}).get(sku_id),
             "mrpAsOf": price["asOf"] if price else None,
+            "mrpSource": price["platform"] if price else None,
             "specs": specs,
         })
     missing = [sku_id for sku_id in requested if sku_id not in frame.index]
