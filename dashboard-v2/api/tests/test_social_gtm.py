@@ -103,3 +103,20 @@ def test_gtm_is_rebuilt_only_when_the_rows_change(monkeypatch):
         app.state.social_intelligence_repository = original
         app.state.response_cache.clear()
         app.state.content_cache.clear()
+
+
+def test_one_post_detail_assets_cache_and_compression():
+    snapshot = Snapshot(fixture(), datetime(2026, 11, 24, tzinfo=timezone.utc))
+    original = app.state.social_intelligence_repository
+    app.state.social_intelligence_repository = type("Repo", (), {"get": lambda self: snapshot})()
+    app.state.content_cache.clear()
+    try:
+        client = TestClient(app)
+        detail = client.get("/api/social-intelligence/gtm/detail", params={"id": "b"})
+        assert detail.status_code == 200 and detail.json()["T"] == "Meet the vivo V80"
+        assert client.get("/api/social-intelligence/gtm/detail", params={"id": "zzz"}).status_code == 404
+        feed = client.get("/api/social-intelligence/gtm", headers={"Accept-Encoding": "gzip"})
+        assert feed.headers.get("content-encoding") == "gzip" and len(feed.json()["rows"]) == 4
+    finally:
+        app.state.social_intelligence_repository = original
+        app.state.content_cache.clear()

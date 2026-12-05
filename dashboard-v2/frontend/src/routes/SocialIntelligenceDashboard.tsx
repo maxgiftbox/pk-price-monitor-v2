@@ -341,7 +341,7 @@ function FeedModule({ rows, end, first, state, setState, onOpen }: { rows: Socia
 
 /* ---------- post drawer ---------- */
 function PostDrawer({ id, related, byId, onOpen, onClose }: { id: string; related: string[] | null; byId: Map<string, SocialGtmRow>; onOpen: (id: string) => void; onClose: () => void }) {
-  const details = useQuery({ queryKey: ["social-gtm-details"], queryFn: socialIntelligenceApi.gtmDetails, staleTime: 15 * 60_000 });
+  const details = useQuery({ queryKey: ["social-gtm-detail", id], queryFn: () => socialIntelligenceApi.gtmDetail(id), staleTime: 15 * 60_000 });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
@@ -350,7 +350,7 @@ function PostDrawer({ id, related, byId, onOpen, onClose }: { id: string; relate
   }, [onClose]);
   const row = byId.get(id);
   if (!row) return null;
-  const detail = details.data?.details[id];
+  const detail = details.data;
   const title = detail?.T || row.t;
   let body = (detail?.x || row.s || "").trim();
   if (title && body.startsWith(title)) body = body.slice(title.length).trim();
