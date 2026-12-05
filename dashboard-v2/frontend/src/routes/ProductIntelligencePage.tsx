@@ -34,6 +34,8 @@ export function ProductIntelligencePage() {
     queryFn: () => productApi.compare(selected.map((item) => item.skuId)),
     enabled: selected.length > 0,
     placeholderData: (previous) => previous,
+    // Right after a server restart the MRP is still loading; fetch again until it is in.
+    refetchInterval: (query) => (query.state.data?.meta.pricingPending ? 5000 : false),
   });
 
   const options = filterQuery.data?.options;
