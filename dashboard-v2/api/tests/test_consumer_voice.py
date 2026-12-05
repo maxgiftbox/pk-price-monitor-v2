@@ -134,3 +134,12 @@ def test_escaped_line_breaks_in_reviews_become_real_ones():
     assert _review_text("Performance:Best\\n Battery Life:Superb") == "Performance:Best\nBattery Life:Superb"
     assert _review_text("claim warranty , \\r\\n\\n\\n\\nPlease seller") == "claim warranty ,\n\nPlease seller"
     assert _review_text("nan") == ""
+
+
+def test_one_star_review_that_praises_the_product_is_flagged_as_a_mismatch():
+    from src.domain.consumer_voice import _praises
+
+    assert _praises("Performance:Best Battery Life:Superb Screen Quality:Awesome")
+    assert not _praises("good")  # one word is not enough
+    assert not _praises("Good phone but delivery late")
+    assert not _praises("Original product nahi hai, bekar")

@@ -35,12 +35,13 @@ NEGATIVE_CUES = [
     "not good", "not impressive", "not recommend", "no ", "missing", "without",
     "slow", "late", "delay", "poor", "bad", "worst", "issue", "problem",
     "defect", "does not", "doesn't", "drain", "heating", "overheat", "garam",
-    "older", "out of stock", "damaged",
+    "older", "out of stock", "damaged", "nahi", "nhi", "bekar", "ghatiya", "fake",
 ]
 POSITIVE_CUES = [
     "good", "great", "best", "excellent", "fast", "smooth", "long", "bright",
     "vibrant", "crisp", "original", "authentic", "satisfied", "nice", "well",
-    "safe", "recommended", "zabardast", "acha", "ভালো", "ভাল",
+    "safe", "recommended", "zabardast", "acha", "ভালো", "ভাল", "superb", "awesome",
+    "amazing", "perfect",
 ]
 
 SENSITIVE_TERMS = {
@@ -109,6 +110,14 @@ def _sensitive(text: str) -> list[str]:
     return [label for label, terms in SENSITIVE_TERMS.items() if _matches(text, terms)]
 
 
+def _praises(text: str) -> bool:
+    """Text that clearly praises the product: two or more positive words and no negative one."""
+    haystack = re.sub(r"\s+", " ", text.casefold())
+    if any(cue in haystack for cue in NEGATIVE_CUES):
+        return False
+    return sum(bool(re.search(rf"\b{re.escape(cue)}\b", haystack)) for cue in POSITIVE_CUES) >= 2
+
+
 def _sentiment(rating: float | None, text: str) -> str:
     if rating and rating <= 2:
         return "negative"
@@ -155,9 +164,10 @@ def prepare_reviews(raw: pd.DataFrame) -> pd.DataFrame:
         for rating, valid, text in zip(data["rating"], data["rating_valid"], data["review_content"])
     ]
     data["tags"] = data["topic_signals"].map(lambda signals: [label for label, _sentiment in signals])
+    # A 1–2★ review whose text clearly praises the product is usually a mis-tapped star.
+    # (The sentiment column follows the star rating, so it cannot show this.)
     data["rating_sentiment_mismatch"] = (
-        (data["rating_valid"])
-        & (((data["rating"] >= 4) & (data["sentiment"] == "negative")) | ((data["rating"] <= 2) & (data["sentiment"] == "positive")))
+        data["rating_valid"] & (data["rating"] <= 2) & data["review_content"].map(_praises)
     )
     for column in [f"image_{index}" for index in range(1, 7)]:
         data[column] = data[column].map(_clean_text)
