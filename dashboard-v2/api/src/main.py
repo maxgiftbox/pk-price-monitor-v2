@@ -21,6 +21,7 @@ load_dotenv()
 import pandas as pd
 from fastapi import BackgroundTasks, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -76,6 +77,10 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Accept", "Authorization", "Content-Type"],
 )
+# Compress here rather than only at Cloudflare: the free Render instance sends
+# large bodies slowly and the connection sometimes drops mid-body, so the Social
+# Voice feed (~850 KB of JSON) is much safer at ~180 KB.
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 
 PRICING_ACCESS_PASSWORD = os.getenv("PRICING_ACCESS_PASSWORD", "")
 PRICING_SESSION_SECONDS = int(os.getenv("PRICING_SESSION_SECONDS", "28800"))
@@ -305,7 +310,7 @@ def warm_responses(attempts: int = 12, pause_seconds: float = 10.0) -> list[str]
     """
     builders = {
         "social-gtm": social_intelligence_gtm_rows,
-        "social-gtm-details": social_intelligence_gtm_details,
+        "social-gtm-detail": lambda: social_intelligence_gtm_detail(id="-"),
         "weekly-brief-PK": lambda: weekly_brief_data(country="PK", week=None),
         "weekly-brief-BD": lambda: weekly_brief_data(country="BD", week=None),
     }
@@ -329,6 +334,15 @@ def _warm_on_startup() -> None:
     warm_data_sources()
     if os.getenv("DASHBOARD_PREWARM", "1") != "0":
         threading.Thread(target=warm_responses, name="warm-responses", daemon=True).start()
+
+
+class ImmutableStaticFiles(StaticFiles):
+    """Vite puts a content hash in every asset name, so an asset never changes."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
 
 SOCIAL_MEDIA_DIR = Path(
@@ -764,6 +778,18 @@ def social_intelligence_gtm_details():
     return Response(body, media_type="application/json")
 
 
+@app.get("/api/social-intelligence/gtm/detail")
+def social_intelligence_gtm_detail(id: str = Query(..., min_length=1, max_length=200)):
+    """One post's full text, so opening a post does not download every post (~950 KB)."""
+    snapshot = app.state.social_intelligence_repository.get()
+    key = ("social-intelligence-gtm-details-map", data_fingerprint(snapshot))
+    details = app.state.content_cache.get_or_compute(key, lambda: social_gtm_details(snapshot.data)["details"])
+    detail = details.get(id)
+    if detail is None:
+        return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "Post not found."}})
+    return {"id": id, **detail}
+
+
 @app.get("/api/products/filters")
 def product_filter_options(
     venture: str | None = Query(None),
@@ -855,7 +881,7 @@ if os.path.exists(
 ):
     app.mount(
         "/assets",
-        StaticFiles(
+        ImmutableStaticFiles(
             directory=os.path.join(
                 frontend_dist,
                 "assets",
@@ -867,9 +893,12 @@ if os.path.exists(
 
 @app.get("/{full_path:path}")
 def serve_frontend(full_path: str):
+    # Always revalidate the page so a deploy is picked up; the hashed assets it
+    # points to are cached for a year.
     return FileResponse(
         os.path.join(
             frontend_dist,
             "index.html",
-        )
+        ),
+        headers={"Cache-Control": "no-cache"},
     )

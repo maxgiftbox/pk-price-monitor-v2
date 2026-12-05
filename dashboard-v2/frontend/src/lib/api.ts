@@ -6,7 +6,7 @@ import type {
 } from "../types/pricing";
 import type { ConsumerVoiceDashboard, ConsumerVoiceFilters } from "../types/consumerVoice";
 import type { ProductComparisonResponse, ProductFiltersResponse } from "../types/product";
-import type { SocialDashboard, SocialFilters, SocialGtm, SocialGtmDetails, SocialRatings } from "../types/socialIntelligence";
+import type { SocialDashboard, SocialFilters, SocialGtm, SocialGtmDetail, SocialGtmDetails, SocialRatings } from "../types/socialIntelligence";
 import type { AvailabilityDashboard } from "../types/availability";
 import type { WeeklyBrief } from "../types/weeklyBrief";
 
@@ -178,6 +178,8 @@ export const socialIntelligenceApi = {
   ratings: (params: URLSearchParams) => request<SocialRatings>("/api/social-intelligence/ratings", params),
   gtm: () => request<SocialGtm>("/api/social-intelligence/gtm", new URLSearchParams()),
   gtmDetails: () => request<SocialGtmDetails>("/api/social-intelligence/gtm/details", new URLSearchParams()),
+  /** One post's full text, instead of every post's. */
+  gtmDetail: (id: string) => request<SocialGtmDetail>("/api/social-intelligence/gtm/detail", new URLSearchParams({ id })),
 };
 
 export const availabilityApi = {

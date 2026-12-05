@@ -43,10 +43,10 @@ def test_response_prewarm_retries_while_a_sheet_is_still_loading(monkeypatch):
         raise ValueError("bad data")
 
     monkeypatch.setattr(main, "social_intelligence_gtm_rows", gtm)
-    monkeypatch.setattr(main, "social_intelligence_gtm_details", lambda: None)
+    monkeypatch.setattr(main, "social_intelligence_gtm_detail", lambda **_kwargs: None)
     monkeypatch.setattr(main, "weekly_brief_data", broken)
 
     built = main.warm_responses(attempts=5, pause_seconds=0)
 
     assert attempts["gtm"] == 3
-    assert built == ["social-gtm", "social-gtm-details"]
+    assert built == ["social-gtm", "social-gtm-detail"]
