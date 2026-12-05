@@ -49,6 +49,19 @@ export function isRetryableApiError(error: unknown): boolean {
   );
 }
 
+// After a restart the API answers 503 until its first Google Sheets load is
+// done, which can take well over ten seconds. Retrying with growing pauses
+// (about 30 seconds in all) rides that out instead of showing an error.
+export const RETRY_DELAYS_MS = [2_000, 5_000, 10_000, 15_000];
+
+export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
+  return failureCount < RETRY_DELAYS_MS.length && isRetryableApiError(error);
+}
+
+export function retryDelayMs(failureCount: number): number {
+  return RETRY_DELAYS_MS[Math.min(failureCount, RETRY_DELAYS_MS.length - 1)];
+}
+
 
 async function request<T>(
   path: string,
