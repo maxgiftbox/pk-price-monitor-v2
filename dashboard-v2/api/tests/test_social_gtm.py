@@ -60,3 +60,38 @@ def test_gtm_details_and_endpoints():
     finally:
         app.state.social_intelligence_repository = original
         app.state.response_cache.clear()
+
+
+def test_gtm_is_rebuilt_only_when_the_rows_change(monkeypatch):
+    import src.main as main
+
+    calls = []
+    real = main.social_gtm_rows
+    monkeypatch.setattr(main, "social_gtm_rows", lambda data: calls.append(1) or real(data))
+    data = fixture()
+    snapshots = [
+        Snapshot(data, datetime(2026, 11, 24, tzinfo=timezone.utc)),
+        # a stale copy while a reload runs, then a reload with the same rows
+        Snapshot(data, datetime(2026, 11, 24, tzinfo=timezone.utc), stale=True),
+        Snapshot(fixture(), datetime(2026, 11, 24, 0, 15, tzinfo=timezone.utc)),
+    ]
+    current = {"snapshot": snapshots[0]}
+    original = app.state.social_intelligence_repository
+    app.state.social_intelligence_repository = type("Repo", (), {"get": lambda self: current["snapshot"]})()
+    app.state.response_cache.clear()
+    try:
+        client = TestClient(app)
+        for snapshot in snapshots:
+            current["snapshot"] = snapshot
+            body = client.get("/api/social-intelligence/gtm").json()
+            assert body["meta"]["cacheGeneratedAt"] == snapshot.generated_at.isoformat()
+            assert len(body["rows"]) == 4
+        assert len(calls) == 1
+        changed = fixture()
+        changed.loc[0, "title"] = "TECNO 12.12 Sale"
+        current["snapshot"] = Snapshot(changed, datetime(2026, 11, 24, 0, 30, tzinfo=timezone.utc))
+        assert client.get("/api/social-intelligence/gtm").json()["rows"][-1]["t"] == "TECNO 12.12 Sale"
+        assert len(calls) == 2
+    finally:
+        app.state.social_intelligence_repository = original
+        app.state.response_cache.clear()

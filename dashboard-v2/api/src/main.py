@@ -3,9 +3,12 @@ import binascii
 import hashlib
 import hmac
 import ipaddress
+import json
 import logging
 import os
+import threading
 import time
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
@@ -15,6 +18,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+import pandas as pd
 from fastapi import BackgroundTasks, FastAPI, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
@@ -287,9 +291,38 @@ def warm_data_sources() -> list[str]:
     return started
 
 
+def warm_responses(attempts: int = 12, pause_seconds: float = 10.0) -> list[str]:
+    """Build the slowest responses once their data has loaded.
+
+    Runs in a background thread after startup so the first visitor to Social
+    Voice or the Weekly Brief gets a cached answer instead of waiting for it.
+    """
+    builders = {
+        "social-gtm": social_intelligence_gtm_rows,
+        "social-gtm-details": social_intelligence_gtm_details,
+        "weekly-brief-PK": lambda: weekly_brief_data(country="PK", week=None),
+        "weekly-brief-BD": lambda: weekly_brief_data(country="BD", week=None),
+    }
+    built: list[str] = []
+    for name, build in builders.items():
+        for attempt in range(attempts):
+            try:
+                build()
+                built.append(name)
+                break
+            except DataSourceUnavailable:  # sheet still loading: try again shortly
+                time.sleep(pause_seconds)
+            except Exception as exc:
+                logger.warning("Could not prewarm %s: %r", name, exc)
+                break
+    return built
+
+
 @app.on_event("startup")
 def _warm_on_startup() -> None:
     warm_data_sources()
+    if os.getenv("DASHBOARD_PREWARM", "1") != "0":
+        threading.Thread(target=warm_responses, name="warm-responses", daemon=True).start()
 
 
 SOCIAL_MEDIA_DIR = Path(
@@ -313,6 +346,46 @@ def _cache_key(endpoint: str, snapshot, *parts):
         snapshot.stale,
         *parts,
     )
+
+
+_FINGERPRINTS: "OrderedDict[int, tuple[Any, str]]" = OrderedDict()
+_FINGERPRINT_LOCK = threading.Lock()
+
+
+def data_fingerprint(snapshot) -> str:
+    """A hash of a snapshot's rows, computed once per data frame.
+
+    Repositories reload Google Sheets every 15 minutes and mark a snapshot stale
+    while a reload runs, but the rows rarely change. Keying heavy responses on
+    the rows instead of the load time means they are rebuilt only when the data
+    really changed.
+    """
+    frame = snapshot.data
+    with _FINGERPRINT_LOCK:
+        known = _FINGERPRINTS.get(id(frame))
+        if known is not None and known[0] is frame:
+            return known[1]
+    try:
+        digest = hashlib.sha1(pd.util.hash_pandas_object(frame, index=False).values.tobytes())
+        digest.update(",".join(map(str, frame.columns)).encode())
+        fingerprint = digest.hexdigest()
+    except Exception:  # unhashable cells: fall back to the load time
+        fingerprint = f"{snapshot.generated_at.isoformat()}|{snapshot.stale}"
+    with _FINGERPRINT_LOCK:
+        # Keep a reference to the frame so its id cannot be reused by another frame.
+        _FINGERPRINTS[id(frame)] = (frame, fingerprint)
+        while len(_FINGERPRINTS) > 16:
+            _FINGERPRINTS.popitem(last=False)
+    return fingerprint
+
+
+def _json_bytes(payload: Any) -> bytes:
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str).encode()
+
+
+def _with_meta(body: bytes, meta: dict[str, Any]) -> Response:
+    """Add per-request meta to a cached JSON object body without re-encoding it."""
+    return Response(body[:-1] + b',"meta":' + _json_bytes(meta) + b"}", media_type="application/json")
 
 
 def _pricing_availability():
@@ -364,30 +437,32 @@ def weekly_brief_data(
     social_snapshot = app.state.social_intelligence_repository.get()
     key = (
         "weekly-brief",
-        consumer_snapshot.generated_at.isoformat(),
-        social_snapshot.generated_at.isoformat(),
+        data_fingerprint(consumer_snapshot),
+        data_fingerprint(social_snapshot),
         country,
         week,
     )
 
     def build():
-        payload = build_weekly_brief(
+        return build_weekly_brief(
             consumer_snapshot.data,
             social_snapshot.data,
             country=country,
             week=week,
         )
-        payload["meta"] = {
+
+    payload = app.state.response_cache.get_or_compute(key, build)
+    return {
+        **payload,
+        "meta": {
             "consumerStale": consumer_snapshot.stale,
             "socialStale": social_snapshot.stale,
             "cacheGeneratedAt": max(
                 consumer_snapshot.generated_at,
                 social_snapshot.generated_at,
             ).isoformat(),
-        }
-        return payload
-
-    return app.state.response_cache.get_or_compute(key, build)
+        },
+    }
 
 
 @app.get("/api/availability/dashboard")
@@ -666,16 +741,19 @@ def social_intelligence_brand_ratings(
 
 @app.get("/api/social-intelligence/gtm")
 def social_intelligence_gtm_rows():
+    # ~1,700 posts / 850 KB: cache the encoded body so a hit skips building and encoding it.
     snapshot = app.state.social_intelligence_repository.get()
-    key = _cache_key("social-intelligence-gtm", snapshot)
-    return app.state.response_cache.get_or_compute(key, lambda: {**social_gtm_rows(snapshot.data), "meta": _social_meta(snapshot)})
+    key = ("social-intelligence-gtm", data_fingerprint(snapshot))
+    body = app.state.response_cache.get_or_compute(key, lambda: _json_bytes(social_gtm_rows(snapshot.data)))
+    return _with_meta(body, _social_meta(snapshot))
 
 
 @app.get("/api/social-intelligence/gtm/details")
 def social_intelligence_gtm_details():
     snapshot = app.state.social_intelligence_repository.get()
-    key = _cache_key("social-intelligence-gtm-details", snapshot)
-    return app.state.response_cache.get_or_compute(key, lambda: social_gtm_details(snapshot.data))
+    key = ("social-intelligence-gtm-details", data_fingerprint(snapshot))
+    body = app.state.response_cache.get_or_compute(key, lambda: _json_bytes(social_gtm_details(snapshot.data)))
+    return Response(body, media_type="application/json")
 
 
 @app.get("/api/products/filters")
