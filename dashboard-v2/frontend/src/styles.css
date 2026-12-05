@@ -65,6 +65,11 @@ button, select, input { font: inherit; }
 .nav-link.active::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: #7c3aed; }
 .topbar-status { margin-left: auto; color: #64748b; font-size: 12px; display: flex; align-items: center; gap: 8px; }
 .topbar-status i { width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 4px #d1fae5; }
+.topbar-status.loading i { background: #3b82f6; box-shadow: 0 0 0 4px #dbeafe; animation: status-pulse 1.2s ease-in-out infinite; }
+.topbar-status.waking { color: #b45309; }
+.topbar-status.waking i { background: #f59e0b; box-shadow: 0 0 0 4px #fef3c7; animation: status-pulse 1.2s ease-in-out infinite; }
+@keyframes status-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .topbar-status i { animation: none !important; } }
 .main-content { max-width: 1600px; margin: 0 auto; padding: 28px 32px 56px; }
 
 .consumer-page { display: flex; flex-direction: column; gap: 20px; }

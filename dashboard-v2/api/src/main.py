@@ -256,6 +256,42 @@ app.state.response_cache = ResponseCache(
     max_entries=int(os.getenv("PRICING_RESPONSE_CACHE_MAX_ENTRIES", "256")),
 )
 
+WARM_REPOSITORIES = (
+    "repository",
+    "availability_repository",
+    "consumer_voice_repository",
+    "product_repository",
+    "social_intelligence_repository",
+)
+
+
+def warm_data_sources() -> list[str]:
+    """Start the first Google Sheets load of every data source in the background.
+
+    After a restart or a deploy, the first visitor would otherwise trigger the
+    load and wait for it (or get a 503 when it takes longer than the initial
+    load timeout). peek() never blocks, so startup is not delayed. Returns the
+    sources whose load was started or that already had data.
+    """
+    started = []
+    for name in WARM_REPOSITORIES:
+        repository = getattr(app.state, name, None)
+        peek = getattr(repository, "peek", None)
+        if peek is None:
+            continue
+        try:
+            peek()
+            started.append(name)
+        except Exception as exc:  # warming is best effort; requests still load on demand
+            logger.warning("Could not start warming %s: %r", name, exc)
+    return started
+
+
+@app.on_event("startup")
+def _warm_on_startup() -> None:
+    warm_data_sources()
+
+
 SOCIAL_MEDIA_DIR = Path(
     os.getenv(
         "SOCIAL_INTELLIGENCE_MEDIA_DIR",

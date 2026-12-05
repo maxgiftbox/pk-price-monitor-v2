@@ -12,18 +12,15 @@ import { SocialIntelligenceDashboard } from './routes/SocialIntelligenceDashboar
 import { PricingAccessGate } from './routes/PricingAccessGate';
 import { AvailabilityDashboard } from './routes/AvailabilityDashboard';
 import { WeeklyBriefDashboard } from './routes/WeeklyBriefDashboard';
-import { isRetryableApiError } from './lib/api';
+import { retryDelayMs, shouldRetryQuery } from './lib/api';
 
 import './styles.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: (failureCount, error) => {
-        if (failureCount >= 1) return false;
-        return isRetryableApiError(error);
-      },
-      retryDelay: 1_000,
+      retry: shouldRetryQuery,
+      retryDelay: retryDelayMs,
       staleTime: 10 * 60_000,
       gcTime: 30 * 60_000,
       refetchOnWindowFocus: false,

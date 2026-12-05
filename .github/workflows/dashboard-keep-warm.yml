@@ -1,0 +1,31 @@
+name: Dashboard Keep Warm
+
+# Render stops an idle service after about 15 minutes, and the next visitor then
+# waits for a restart plus the first Google Sheets load. Pinging the health check
+# every 10 minutes during working hours in Pakistan and Bangladesh keeps the
+# dashboard awake (03:00-17:59 UTC = 08:00-22:59 PKT / 09:00-23:59 BST).
+# GitHub may start scheduled runs a few minutes late.
+
+on:
+  schedule:
+    - cron: "*/10 3-17 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping health check
+        env:
+          DASHBOARD_URL: https://daraz-el-intelligence.onrender.com
+        run: |
+          for attempt in 1 2 3; do
+            status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$DASHBOARD_URL/api/health" || true)
+            echo "Attempt $attempt: HTTP $status"
+            if [ "$status" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::warning::Dashboard health check did not return 200"
