@@ -279,6 +279,21 @@ def _cache_key(endpoint: str, snapshot, *parts):
     )
 
 
+def _pricing_availability():
+    """Availability snapshot for Daraz stock in Pricing; None until it has loaded.
+
+    Never waits for the Availability sheet, so Pricing stays fast after a restart.
+    """
+    try:
+        return app.state.availability_repository.peek()
+    except Exception:
+        return None
+
+
+def _availability_key(availability):
+    return None if availability is None else availability.generated_at.isoformat()
+
+
 def _values(values):
     return tuple(sorted(values or []))
 
@@ -406,6 +421,7 @@ def pricing_gap(
     direction: str = Query("desc", pattern="^(asc|desc)$"),
 ):
     snapshot = app.state.repository.get()
+    availability = _pricing_availability()
     params = {
             "country": country,
             "brand": brand,
@@ -425,10 +441,11 @@ def pricing_gap(
         "gap", snapshot, _values(country), _values(brand), _values(sku),
         _values(memory), _values(competitor), _values(alert), dateFrom, dateTo,
         page, pageSize, windowDays, sort, direction,
+        _availability_key(availability),
     )
     return app.state.response_cache.get_or_compute(
         key,
-        lambda: gap(snapshot, params),
+        lambda: gap(snapshot, params, availability),
     )
 
 
@@ -443,6 +460,7 @@ def pricing_trend(
     dateTo: str | None = None,
 ):
     snapshot = app.state.repository.get()
+    availability = _pricing_availability()
     params = {
             "country": country,
             "brand": brand,
@@ -455,17 +473,19 @@ def pricing_trend(
     key = _cache_key(
         "trend", snapshot, _values(country), _values(brand), _values(sku),
         _values(memory), _values(platform), dateFrom, dateTo,
+        _availability_key(availability),
     )
     return app.state.response_cache.get_or_compute(
         key,
-        lambda: trend(snapshot, params),
+        lambda: trend(snapshot, params, availability),
     )
 
 
 @app.get("/api/pricing/dashboard")
 def pricing_dashboard():
     snapshot = app.state.repository.get()
-    key = _cache_key("dashboard", snapshot)
+    availability = _pricing_availability()
+    key = _cache_key("dashboard", snapshot, _availability_key(availability))
 
     def build_dashboard():
         country_values = snapshot.data["country"].dropna().astype(str).unique()
@@ -478,12 +498,12 @@ def pricing_dashboard():
             "todayAction": gap(snapshot, {
                 "country": [pk_country], "page": 1, "page_size": 500,
                 "window_days": 1, "direction": "desc",
-            }),
+            }, availability),
             "gap": gap(snapshot, {
                 "page": 1, "page_size": 50, "window_days": 7,
                 "direction": "desc",
-            }),
-            "trend": trend(snapshot, {}),
+            }, availability),
+            "trend": trend(snapshot, {}, availability),
             "meta": meta(snapshot),
         }
 

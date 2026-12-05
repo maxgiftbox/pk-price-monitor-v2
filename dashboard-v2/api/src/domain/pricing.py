@@ -142,6 +142,75 @@ def stock_state(value: Any) -> str:
     return "unknown"
 
 
+DARAZ_ITEM_ID = re.compile(r"[/-]i(\d{5,})(?:-s\d+)?\.html", re.I)
+RAM_STORAGE_IN_NAME = re.compile(r"(\d+)\s*GB\s*[/+]\s*(\d+(?:\.\d+)?\s*(?:GB|TB))", re.I)
+
+
+def daraz_item_id(url: Any) -> str:
+    match = DARAZ_ITEM_ID.search(_text(url))
+    return match.group(1) if match else ""
+
+
+def _memory_keys(memory: Any) -> tuple[str, str]:
+    """(ram/storage or "", storage) from a memory value such as 8/128, 128GB or 1TB."""
+    parts = normalize_memory(memory).split("/")
+    storage = parts[-1] if parts and parts[-1] not in {"", "N/A"} else ""
+    full = "/".join(parts[-2:]) if len(parts) >= 2 else ""
+    return full, storage
+
+
+def daraz_stock_index(availability: pd.DataFrame | None) -> dict[tuple[str, str, str], str]:
+    """Stock per Daraz item and memory version from the Availability snapshot.
+
+    The snapshot has one row per colour. A memory version is in stock when any
+    colour can be bought and out of stock only when every colour is unavailable.
+    Keys are (country, item id, "full:ram/storage") when the product name states
+    the RAM, and (country, item id, "storage:storage") for every row.
+    """
+    if availability is None or availability.empty or "url_daraz" not in availability:
+        return {}
+    statuses: dict[tuple[str, str, str], set[str]] = {}
+    for row in availability.to_dict("records"):
+        item = daraz_item_id(row.get("url_daraz"))
+        if not item:
+            continue
+        country = _text(row.get("venture")).casefold()
+        status = _text(row.get("availability_status")).casefold()
+        named = RAM_STORAGE_IN_NAME.search(_text(row.get("short_item_eng_name")))
+        full = _memory_keys(f"{named.group(1)}/{named.group(2)}")[0] if named else ""
+        storage = _memory_keys(row.get("memory"))[1] or (full.split("/")[-1] if full else "")
+        for kind, value in (("full", full), ("storage", storage)):
+            if value:
+                statuses.setdefault((country, item, f"{kind}:{value}"), set()).add(status)
+    index: dict[tuple[str, str, str], str] = {}
+    for key, values in statuses.items():
+        if "available" in values:
+            index[key] = "in_stock"
+        elif values <= {"unavailable"}:
+            index[key] = "out_of_stock"
+        else:
+            index[key] = "unknown"
+    return index
+
+
+def daraz_stock(index: dict[tuple[str, str, str], str], country: Any, url: Any, memory: Any) -> str:
+    """Daraz stock for one price row, or "unknown" when Availability has no match.
+
+    The stock column that the price crawl writes for Daraz only covers the colour
+    the product link opens on, so it is not used.
+    """
+    item = daraz_item_id(url)
+    if not item or not index:
+        return "unknown"
+    country = _text(country).casefold()
+    full, storage = _memory_keys(memory)
+    if full and (country, item, f"full:{full}") in index:
+        return index[(country, item, f"full:{full}")]
+    if full and any(k[0] == country and k[1] == item and k[2].startswith("full:") for k in index):
+        return "unknown"  # the item lists other RAM versions; do not borrow their stock
+    return index.get((country, item, f"storage:{storage}"), "unknown")
+
+
 def comparison_status(daraz_stock: Any, competitor_stock: Any, competitor_price: Any, gap_pct: Any) -> str:
     if daraz_stock == "out_of_stock":
         return "daraz_out_of_stock"
@@ -154,12 +223,13 @@ def comparison_status(daraz_stock: Any, competitor_stock: Any, competitor_price:
     return "comparable"
 
 
-def calculate_gap_table(df: pd.DataFrame) -> pd.DataFrame:
+def calculate_gap_table(df: pd.DataFrame, availability: pd.DataFrame | None = None) -> pd.DataFrame:
     """One row per Daraz product, day and competitor.
 
     Gap % is measured against the competitor price ("Daraz is x% dearer than
     the competitor"). Only in-stock, same-SKU matches within the review limit
     get an alert; every other row carries the reason in comparison_status.
+    Daraz stock comes from the Availability snapshot (see daraz_stock).
     """
     if df.empty:
         return pd.DataFrame()
@@ -183,8 +253,12 @@ def calculate_gap_table(df: pd.DataFrame) -> pd.DataFrame:
         "effective_price": "daraz_price",
         "original_price": "mrp",
         "product_url": "daraz_url",
-        "_stock": "daraz_stock",
-    })[["crawl_date", "_day", *product, "daraz_price", "mrp", "daraz_url", "daraz_stock"]]
+    })[["crawl_date", "_day", *product, "daraz_price", "mrp", "daraz_url"]]
+    stock_index = daraz_stock_index(availability)
+    daraz["daraz_stock"] = [
+        daraz_stock(stock_index, country, url, memory)
+        for country, url, memory in zip(daraz["country"], daraz["daraz_url"], daraz["memory"])
+    ]
 
     comp = priced[priced["_platform"].isin(COMPETITORS)].rename(columns={
         "effective_price": "competitor_price",

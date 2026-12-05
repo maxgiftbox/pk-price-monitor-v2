@@ -27,7 +27,7 @@ const showPct = (v: number | null) =>
 export const COMPARISON_LABELS: Record<string, { label: string; hint: string }> = {
   daraz_out_of_stock: {
     label: "Daraz OOS",
-    hint: "Out of stock on Daraz, so the gap is not counted.",
+    hint: "No colour of this memory version can be bought on Daraz (Availability check), so the gap is not counted.",
   },
   competitor_out_of_stock: {
     label: "LC OOS",

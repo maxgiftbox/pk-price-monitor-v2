@@ -66,6 +66,30 @@ class AvailabilityRepository:
             with self._lock:
                 self._refreshing = False
 
+    def peek(self) -> Snapshot | None:
+        """The current snapshot without waiting for Google Sheets.
+
+        Returns None until the first load finishes and starts that load in the
+        background, so Pricing can use stock status without blocking on this sheet.
+        """
+        with self._lock:
+            snapshot = self._snapshot
+        if snapshot is not None:
+            return self.get()  # never blocks once a snapshot exists
+        with self._lock:
+            if self._future is None or (self._future.done() and self._future.exception() is not None):
+                self._future = self._executor.submit(self._load)
+                self._future.add_done_callback(self._adopt_initial_load)
+        return None
+
+    def _adopt_initial_load(self, future) -> None:
+        if future.cancelled() or future.exception() is not None:
+            return
+        with self._lock:
+            if self._snapshot is None:
+                self._snapshot = future.result()
+                self._monotonic = time.monotonic()
+
     def get(self) -> Snapshot:
         with self._lock:
             fresh = self._snapshot is not None and time.monotonic() - self._monotonic < self.ttl_seconds
