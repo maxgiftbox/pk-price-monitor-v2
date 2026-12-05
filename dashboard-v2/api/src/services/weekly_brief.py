@@ -19,6 +19,19 @@ TOPIC_PATTERNS = [
     ("Repeated \"good product\" text", r"(?:good products?\s*){2,}"),
 ]
 EXCLUDED_MARKET_CATEGORIES = {"mobile", "electronics", "brand / marketing"}
+# 1–2★ is negative; 3★ is a neutral, mixed review.
+NEGATIVE_RATINGS = [1, 2]
+# A brand is a RISK only with enough reviews and a negative rate above the week's average.
+RISK_MIN_REVIEWS, RISK_MIN_NEGATIVE = 5, 2
+# Posting changes ("doubled", "halved") need this many posts in one of the two weeks.
+MIN_POSTS_FOR_CHANGE = 8
+# Market & Policy keeps items that are about phones, telecoms or their rules.
+MARKET_RELEVANT = re.compile(
+    r"\b(?:(?:smart)?phones?|handsets?|mobiles?|[45]g|telecoms?|operators?|spectrum|pta|btrc|sims?|devices?"
+    r"|imports?|duty|duties|tax(?:es)?|tariffs?)\b|assembl|manufactur",
+    re.IGNORECASE,
+)
+MARKET_BOILERPLATE = re.compile(r"reports? an? .{0,40}market development", re.IGNORECASE)
 
 
 def normalize_brands(value: Any) -> list[str]:
@@ -82,6 +95,21 @@ def _available_weeks(reference_date: date) -> list[dict[str, str]]:
 def _range(frame: pd.DataFrame, column: str, start: date, end: date) -> pd.DataFrame:
     values = pd.to_datetime(frame[column], errors="coerce", utc=True).dt.date
     return frame[(values >= start) & (values <= end)].copy()
+
+
+def _negative(rated: pd.DataFrame) -> pd.DataFrame:
+    """1–2★ reviews, leaving out ones whose text clearly praises the product (a mis-tapped star)."""
+    negative = rated[rated["rating"].isin(NEGATIVE_RATINGS)]
+    if "rating_sentiment_mismatch" in negative:
+        negative = negative[~negative["rating_sentiment_mismatch"].fillna(False).astype(bool)]
+    return negative
+
+
+def _quote(value: Any, limit: int) -> str:
+    text = re.sub(r"\s+", " ", str(value or "")).strip()
+    if text.casefold() in {"nan", "none"}:
+        return ""
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
 
 def _variation(cur: int, prev: int) -> str:
@@ -150,11 +178,12 @@ def _brand_payloads(consumer: pd.DataFrame, cur_reviews: pd.DataFrame, prev_revi
         cr, pr = cur_reviews[cur_reviews["brief_brand"] == key], prev_reviews[prev_reviews["brief_brand"] == key]
         cs, ps = cur_expanded[cur_expanded["brief_brand"] == key], prev_expanded[prev_expanded["brief_brand"] == key]
         rated = cr[cr["rating_valid"]]
-        negative = rated[rated["rating"].isin([1, 2, 3])].sort_values(["rating", "created_at"])
+        negative = _negative(rated).sort_values(["rating", "created_at"])
         likes = pd.to_numeric(cs["likes"], errors="coerce").fillna(0)
         total_likes, top_likes = int(likes.sum()), int(likes.max()) if not likes.empty else 0
         top_posts = [{"summary": _first_sentence(row.content_summary or row.title), "platform": row.platform, "date": pd.Timestamp(row.published_at).date().isoformat(), "likes": int(row.brief_likes), "url": row.source_url} for row in cs.assign(brief_likes=likes).sort_values(["brief_likes", "published_at"], ascending=[False, False]).head(3).itertuples()]
-        negatives = [{"rating": int(row.rating), "sku": row.product_name, "text": row.review_content} for row in negative.itertuples()]
+        negatives = [{"rating": int(row.rating), "sku": row.product_name, "text": _quote(row.review_content, 90)} for row in negative.itertuples()]
+        negatives.sort(key=lambda review: (not review["text"], review["rating"]))  # quote a review with words first
         sku_cur, sku_prev = Counter(cr["product_name"].fillna("").astype(str)), Counter(pr["product_name"].fillna("").astype(str))
         earlier = consumer[(consumer["brief_brand"] == key) & (pd.to_datetime(consumer["created_at"], errors="coerce").dt.date < start)]
         history = Counter(earlier["product_name"].fillna("").astype(str))
@@ -168,22 +197,23 @@ def _brand_payloads(consumer: pd.DataFrame, cur_reviews: pd.DataFrame, prev_revi
     lowest = min((item["avg_rating"] for item in eligible), default=None)
     for item in payloads:
         sentences: list[str] = []
-        first = [sku for sku in item["sku_stats"] if sku["history"] == 0]
+        first = [sku for sku in item["sku_stats"] if sku["history"] == 0 and sku["cur"] >= 2]
         returned = [sku for sku in item["sku_stats"] if sku["prev"] == 0 and sku["cur"] >= 5 and sku["history"] > 0]
         if first: sentences.append(f"{first[0]['sku']} got its first reviews ({first[0]['cur']}).")
         if returned: sentences.append(f"{returned[0]['sku']} has {returned[0]['cur']} reviews, from none last week.")
         if not sentences and item["family_count"] >= 5 and item["reviews"] and item["family_count"] / item["reviews"] >= .4: sentences.append(f"{item['family']} has {item['family_count']} of the {item['reviews']} reviews.")
-        if len(sentences) < 2 and item["reviews"] and item["non_phone_reviews"] / item["reviews"] >= .5:
-            sentences.append("Accessories drive reviews: " + ", ".join(f"{sku['sku']} ({sku['cur']})" for sku in item["sku_stats"][:2]) + ".")
+        if len(sentences) < 2 and item["reviews"] >= 3 and item["non_phone_reviews"] / item["reviews"] >= .5:
+            sentences.append("Mostly non-phone reviews: " + ", ".join(f"{sku['sku']} ({sku['cur']})" for sku in item["sku_stats"][:2]) + ".")
         if len(sentences) < 2 and item["negative_reviews"]:
-            review = item["negative_reviews"][0]; quote = re.sub(r"\s+", " ", review["text"]).strip()[:60]
-            sentences.append(f"{item['negative']} negative review{'s' if item['negative'] != 1 else ''}: {review['sku']} {review['rating']}★, \"{quote}\".")
+            review = item["negative_reviews"][0]; quote = _quote(review["text"], 60)
+            sentences.append(f"{item['negative']} negative review{'s' if item['negative'] != 1 else ''}: {review['sku']} {review['rating']}★" + (f", \"{quote}\"." if quote else "."))
         if len(sentences) < 2 and lowest is not None and item["avg_rating"] == lowest and lowest < 4.5: sentences.append("Lowest rating this week.")
         if len(sentences) < 2 and item["viral_flag"] and item["top_posts"]:
             post = item["top_posts"][0]; sentences.append(f"One {post['platform']} post on {pd.Timestamp(post['date']).strftime('%-d %b')} shows {item['top_post_likes']:,} likes.")
         variation = _variation(item["posts"], item["posts_prev"])
-        if len(sentences) < 2 and variation in {"tripled", "doubled", "halved"}: sentences.append(f"Posting {variation} ({item['posts']}, from {item['posts_prev']}).")
-        elif len(sentences) < 2 and item["posts"] and item["posts_prev"] == 0: sentences.append("Back on social after no posts last week.")
+        enough_posts = max(item["posts"], item["posts_prev"]) >= MIN_POSTS_FOR_CHANGE
+        if len(sentences) < 2 and enough_posts and variation in {"tripled", "doubled", "halved"}: sentences.append(f"Posting {variation} ({item['posts']}, from {item['posts_prev']}).")
+        elif len(sentences) < 2 and item["posts"] >= 3 and item["posts_prev"] == 0: sentences.append("Back on social after no posts last week.")
         if len(sentences) < 2 and item["reviews"] >= 10 and item["own_posts"] == 0: sentences.append(f"No posts of its own captured in {COUNTRY_NAMES[country]}.")
         if len(sentences) < 2 and item["posts"] >= 8 and item["reviews"] == 0: sentences.append("No Daraz reviews this week.")
         item["highlight"] = " ".join(sentences[:2]) or "No notable change this week."
@@ -192,9 +222,29 @@ def _brand_payloads(consumer: pd.DataFrame, cur_reviews: pd.DataFrame, prev_revi
 
 def _market(frame: pd.DataFrame) -> list[dict[str, Any]]:
     filtered = frame[~frame["category"].astype(str).str.casefold().isin(EXCLUDED_MARKET_CATEGORIES) & ~frame["account_type"].astype(str).str.casefold().eq("brand")].copy()
-    filtered["dedupe"] = filtered["title"].fillna("").astype(str).str[:30].str.casefold()
-    filtered = filtered.sort_values("published_at").drop_duplicates("dedupe").head(6)
-    return [{"category": row.category, "account": row.account_name, "date": pd.Timestamp(row.published_at).date().isoformat(), "summary": _first_sentence(row.content_summary or row.title), "url": row.source_url} for row in filtered.itertuples()]
+    items: list[dict[str, Any]] = []
+    seen: list[set[str]] = []
+    for row in filtered.sort_values("published_at").itertuples():
+        summary = _first_sentence(row.content_summary or row.title)
+        text = f"{row.title} {row.content_summary}"
+        if not summary or MARKET_BOILERPLATE.search(summary) or not MARKET_RELEVANT.search(text):
+            continue
+        words = _words(f"{row.title} {summary}")
+        if any(_similar(words, other) for other in seen):
+            continue  # the same story from another outlet
+        seen.append(words)
+        items.append({"category": row.category, "account": row.account_name, "date": pd.Timestamp(row.published_at).date().isoformat(), "summary": summary, "url": row.source_url})
+        if len(items) == 6:
+            break
+    return items
+
+
+def _words(text: str) -> set[str]:
+    return {word for word in re.findall(r"[a-z0-9]+", text.casefold()) if len(word) > 3}
+
+
+def _similar(a: set[str], b: set[str]) -> bool:
+    return bool(a and b) and len(a & b) / min(len(a), len(b)) >= .5
 
 
 def _topline(totals: dict[str, Any], daily: list[dict[str, Any]], brands: list[dict[str, Any]], market: list[dict[str, Any]], display_mode: str) -> list[dict[str, str]]:
@@ -259,16 +309,22 @@ def _executive_items(brands: list[dict[str, Any]], country_name: str) -> list[di
     used: set[str] = set()
     result: list[dict[str, str]] = []
 
-    risk_candidates = [item for item in brands if item["negative_reviews"]]
+    reviews = sum(item["reviews"] for item in brands)
+    baseline = sum(item["negative"] for item in brands) / reviews if reviews else 0
+    risk_candidates = [
+        item for item in brands
+        if item["reviews"] >= RISK_MIN_REVIEWS and item["negative"] >= RISK_MIN_NEGATIVE
+        and item["negative"] / item["reviews"] > baseline
+    ]
     if risk_candidates:
-        brand = sorted(risk_candidates, key=lambda item: (-item["negative"], item["avg_rating"] or 9))[0]
+        brand = sorted(risk_candidates, key=lambda item: (-item["negative"] / item["reviews"], -item["negative"]))[0]
         review = brand["negative_reviews"][0]
-        quote = re.sub(r"\s+", " ", str(review["text"] or "")).strip()[:90]
+        quote = review["text"]
         result.append({
             "key": brand["key"], "label": "RISK", "source": "Reviews",
             "title": f"{brand['name']} recorded {brand['negative']} negative review{'s' if brand['negative'] != 1 else ''} this week.",
             "detail": f"Lowest evidence: {review['sku']} · {review['rating']}★" + (f" · “{quote}”" if quote else ""),
-            "what_changed": f"{brand['reviews']} reviews this week versus {brand['reviews_prev']} last week; average rating {brand['avg_rating']:.2f}.",
+            "what_changed": f"{brand['negative']} of {brand['reviews']} reviews were 1–2★ ({brand['negative'] / brand['reviews']:.0%}), against {baseline:.0%} across all brands; average rating {brand['avg_rating']:.2f}.",
             "evidence": f"{brand['negative']} negative review{'s' if brand['negative'] != 1 else ''}; lowest cited item is {review['sku']} at {review['rating']}★.",
             "next_step": "Review the cited buyer feedback and confirm whether the issue repeats by SKU.",
         })
@@ -278,7 +334,12 @@ def _executive_items(brands: list[dict[str, Any]], country_name: str) -> list[di
         brands,
         key=lambda item: -((item["reviews"] - item["reviews_prev"]) + (item["posts"] - item["posts_prev"])),
     )
-    opportunity = next((item for item in growth if item["key"] not in used and (item["reviews"] > item["reviews_prev"] or item["posts"] > item["posts_prev"])), growth[0] if growth else None)
+    opportunity = next((
+        item for item in growth
+        if item["key"] not in used
+        and (item["reviews"] - item["reviews_prev"] >= 3 or item["posts"] - item["posts_prev"] >= 5)
+        and (item["reviews"] - item["reviews_prev"]) + (item["posts"] - item["posts_prev"]) > 0
+    ), None)
     if opportunity:
         result.append({
             "key": opportunity["key"], "label": "OPPORTUNITY", "source": "Social + Reviews",
@@ -296,7 +357,7 @@ def _executive_items(brands: list[dict[str, Any]], country_name: str) -> list[di
     )
     if not watch_candidates:
         watch_candidates = sorted(
-            [item for item in brands if item["key"] not in used],
+            [item for item in brands if item["key"] not in used and abs(item["posts"] - item["posts_prev"]) >= MIN_POSTS_FOR_CHANGE],
             key=lambda item: (item["posts"] - item["posts_prev"], -item["top_post_likes"]),
         )
     if watch_candidates:
@@ -327,7 +388,7 @@ def build_weekly_brief(consumer_data: pd.DataFrame, social_data: pd.DataFrame, c
     cur_reviews, prev_reviews = _range(consumer, "created_at", start, end), _range(consumer, "created_at", prev_start, prev_end)
     cur_social, prev_social = _range(social, "published_at", start, end), _range(social, "published_at", prev_start, prev_end)
     rated = cur_reviews[cur_reviews["rating_valid"]]
-    totals = {"reviews": len(cur_reviews), "reviews_prev": len(prev_reviews), "avg_rating": round(float(rated["rating"].mean()), 2) if not rated.empty else None, "negative": int(rated["rating"].isin([1, 2, 3]).sum()), "posts": len(cur_social), "posts_prev": len(prev_social)}
+    totals = {"reviews": len(cur_reviews), "reviews_prev": len(prev_reviews), "avg_rating": round(float(rated["rating"].mean()), 2) if not rated.empty else None, "negative": len(_negative(rated)), "posts": len(cur_social), "posts_prev": len(prev_social)}
     daily = _daily(cur_reviews, start)
     brands = _brand_payloads(consumer, cur_reviews, prev_reviews, cur_social, prev_social, start, selected, totals["reviews"], totals["posts"])
     market = _market(cur_social)
