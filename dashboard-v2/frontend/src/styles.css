@@ -540,3 +540,4 @@ th:nth-child(1),td:nth-child(1){min-width:92px}th:nth-child(2),td:nth-child(2){m
 .sv button:focus-visible, .sv [role="button"]:focus-visible { outline:2px solid var(--sv-accent); outline-offset:2px; }
 .sv-dates { display:inline-flex; align-items:center; gap:6px; color:var(--sv-fg-3); }
 .sv-dates input { border:1px solid var(--sv-line); background:#fff; color:var(--sv-fg); border-radius:8px; padding:5px 8px; font-size:12px; font-weight:600; }
+.module-filter-actions { display: flex; gap: 6px; }
