@@ -36,6 +36,7 @@ function DataCoverage({ data }: { data: WeeklyBrief }) {
 function ExecutiveSummary({ items }: { items: BriefExecutiveItem[] }) {
   return <section className="exec-card exec-summary">
     <div className="exec-eyebrow">THE WEEK IN THREE LINES</div>
+    {items.length === 0 && <p className="exec-empty">No brand crossed the risk, opportunity or watch thresholds this week. See the brand table below for the details.</p>}
     {items.map(item => <article key={`${item.label}-${item.key}`}>
       <span className={`exec-badge ${item.label.toLowerCase()}`}>{item.label}</span>
       <div><h2>{item.title}</h2><p>{item.detail} <a href={`#brand-${item.key}`}>See evidence</a></p></div>
@@ -73,7 +74,7 @@ function PriorityCards({ items }: { items: BriefExecutiveItem[] }) {
 function BrandEvidence({ item }: { item: WeeklyBrandBrief }) {
   return <div className="exec-evidence">
     <div><h4>Top social posts</h4>{item.top_posts.length ? item.top_posts.map(post => <a key={`${post.url}-${post.date}`} href={post.url} target="_blank" rel="noreferrer"><b>{post.summary || 'Untitled post'}</b><span>{post.platform} · {dateLabel(post.date)} · {number.format(post.likes)} likes</span></a>) : <p>No social posts captured.</p>}</div>
-    <div><h4>Negative reviews</h4>{item.negative_reviews.length ? item.negative_reviews.map((review, index) => <article key={`${review.sku}-${index}`}><b>{review.rating}★ · {review.sku}</b><p>{review.text || 'No written review.'}</p></article>) : <p>No negative reviews captured.</p>}</div>
+    <div><h4>Negative reviews (1–2★)</h4>{item.negative_reviews.length ? item.negative_reviews.map((review, index) => <article key={`${review.sku}-${index}`}><b>{review.rating}★ · {review.sku}</b><p>{review.text || 'No written review.'}</p></article>) : <p>No negative reviews captured.</p>}</div>
   </div>;
 }
 

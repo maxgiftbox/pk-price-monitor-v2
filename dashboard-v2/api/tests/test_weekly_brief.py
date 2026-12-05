@@ -39,7 +39,8 @@ def test_weekly_brief_uses_monday_to_sunday_cycle_and_rules_only_outputs():
     assert any(item["name"] == "Xiaomi" and item["reviews"] == 1 for item in result["brands"])
     assert all("status" not in item for item in result["brands"])
     assert result["coverage"][0]["count"] == 2
-    assert [item["label"] for item in result["executive"]] == ["RISK", "OPPORTUNITY"]
+    # 2 reviews with 1 negative and a one-post gain are too small to call a risk or an opportunity.
+    assert result["executive"] == []
     assert result["movers"][0]["name"] == "Samsung"
 
 
@@ -91,3 +92,64 @@ def test_historical_week_keeps_newer_completed_weeks_available():
         "2026-W46",
         "2026-W45",
     ]
+
+
+def test_risk_needs_enough_reviews_and_a_negative_rate_above_the_week():
+    week = ["2026-11-10"] * 10
+    consumer = pd.DataFrame(
+        [review(day, brand="Samsung", rating=5) for day in week]
+        + [review("2026-11-10", brand="Samsung", rating=1, text="Screen stopped working")]
+        + [review(day, brand="realme", product="realme C75", rating=rating, text=text) for day, rating, text in [
+            ("2026-11-10", 1, "Call audio is bad"), ("2026-11-11", 2, ""), ("2026-11-11", 5, "Good"),
+            ("2026-11-12", 3, "Okay for the price"), ("2026-11-12", 5, "Fine"),
+        ]]
+        + [review("2026-11-12", brand="vivo", product="vivo Y31", rating=1, text="Bad")] * 2
+    )
+    social = pd.DataFrame([post("2026-11-10T00:00:00Z")])
+    result = build_weekly_brief(consumer, social, week="2026-W46")
+    # 3★ is not negative: 1 Samsung + 2 realme + 2 vivo
+    assert result["totals"]["negative"] == 5
+    risk = result["executive"][0]
+    # vivo has 2 of 2 negative but too few reviews; realme has 2 of 5 (40%) against 5 of 18
+    assert risk["label"] == "RISK" and risk["key"] == "realme"
+    assert "2 of 5 reviews were 1–2★ (40%), against 28% across all brands" in risk["what_changed"]
+    # the review with words is quoted, not the empty one
+    assert "Call audio is bad" in risk["detail"]
+
+
+def test_mis_tapped_one_star_with_praise_is_not_negative():
+    consumer = pd.DataFrame([
+        {**review("2026-11-10", brand="Xiaomi", product="Xiaomi Pad 7", rating=1, text="Performance:Best Battery Life:Superb"), "rating_sentiment_mismatch": True},
+        {**review("2026-11-10", brand="Xiaomi", product="Xiaomi Pad 7", rating=2, text=""), "rating_sentiment_mismatch": False},
+    ])
+    result = build_weekly_brief(consumer, pd.DataFrame([post("2026-11-10T00:00:00Z")]), week="2026-W46")
+    xiaomi = next(item for item in result["brands"] if item["name"] == "Xiaomi")
+    assert xiaomi["negative"] == 1
+    assert '""' not in xiaomi["highlight"] and "Superb" not in xiaomi["highlight"]
+
+
+def test_small_posting_changes_are_not_reported():
+    consumer = pd.DataFrame([review("2026-11-02")])
+    social = pd.DataFrame(
+        [post("2026-11-03T00:00:00Z", brand="Infinix")] * 2
+        + [post("2026-11-04T00:00:00Z", brand="OPPO")] * 16 + [post("2026-11-10T00:00:00Z", brand="OPPO")] * 8
+    )
+    result = build_weekly_brief(consumer, social, week="2026-W46")
+    highlights = {item["name"]: item["highlight"] for item in result["brands"]}
+    assert "Posting" not in highlights["Infinix"]  # 0 from 2
+    assert "Posting halved (8, from 16)." in highlights["OPPO"]
+
+
+def test_market_items_are_about_phones_and_not_repeated():
+    def news(day, title, summary, account="Pro_pakistani"):
+        return post(day, brand="", account_type="News / Media", category="Regulation", title=title, content_summary=summary, account_name=account)
+    social = pd.DataFrame([
+        news("2026-11-10T00:00:00Z", "Used phone imports jump", "Pakistan's used smartphone imports jumped from 1,434 units in July to 98,383 in October."),
+        news("2026-11-11T00:00:00Z", "Used phone imports soar", "Pakistan's used phone imports jumped from 1,434 units in July to 98,383 in October 2026.", account="PhoneWorld"),
+        news("2026-11-11T00:00:00Z", "Huawei HBM design", "Huawei is preparing a new high-bandwidth memory design for AI chips."),
+        news("2026-11-12T00:00:00Z", "Laptop scheme", "The Chief Minister kicked off a laptop and scholarship distribution event."),
+        news("2026-11-12T00:00:00Z", "Operator update", "banglalink.digital reports a Bangladesh market development involving mobile services."),
+        news("2026-11-13T00:00:00Z", "PTA tax cut", "PTA lowers the registration tax on handsets under $100."),
+    ])
+    result = build_weekly_brief(pd.DataFrame([review("2026-11-10")]), social, week="2026-W46")
+    assert [item["summary"][:20] for item in result["market"]] == ["Pakistan's used smar", "PTA lowers the regis"]
