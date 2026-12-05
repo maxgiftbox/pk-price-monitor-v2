@@ -2,6 +2,7 @@ export interface ProductMeta {
   dataAsOf: string | null;
   voiceAsOf?: string | null;
   priceAsOf?: string | null;
+  pricingPending?: boolean;
   cacheGeneratedAt: string;
   stale: boolean;
 }

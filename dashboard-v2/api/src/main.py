@@ -656,7 +656,8 @@ def product_comparison(
     snapshot = app.state.product_repository.get()
     reviews = app.state.consumer_voice_repository.get()
     try:
-        prices = app.state.repository.get()
+        # Never wait for the pricing sheet here: without it the board just has no MRP yet.
+        prices = app.state.repository.peek()
     except Exception as exc:  # Pricing must never break the spec comparison
         print("===== PRODUCT MRP ERROR =====", repr(exc))
         prices = None
@@ -681,8 +682,11 @@ def product_comparison(
         payload["meta"]["voiceAsOf"] = _consumer_voice_meta(reviews).get("dataAsOf")
         dates = [item["asOf"] for item in mrp.values()]
         payload["meta"]["priceAsOf"] = max(dates) if dates else None
+        payload["meta"]["pricingPending"] = prices is None
         return payload
 
+    if prices is None:
+        return build()  # not cached, so the MRP appears as soon as Pricing has loaded
     return app.state.response_cache.get_or_compute(key, build)
 
 

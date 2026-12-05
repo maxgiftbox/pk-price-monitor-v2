@@ -62,7 +62,7 @@ def test_compare_endpoint_fills_mrp_and_survives_pricing_failure():
     snap, cv, px = Snapshot(products(), now), Snapshot(reviews(), now), Snapshot(prices(), now)
     app.state.product_repository = type("Repo", (), {"get": lambda self: snap})()
     app.state.consumer_voice_repository = type("Repo", (), {"get": lambda self: cv})()
-    app.state.repository = type("Repo", (), {"get": lambda self: px})()
+    app.state.repository = type("Repo", (), {"peek": lambda self: px})()
     app.state.response_cache.clear()
     client = TestClient(app)
     params = {"skuId": ["bd-honor-honor-400-pro-12-512", "pk-vivo-vivo-y05-4-64"]}
@@ -74,12 +74,58 @@ def test_compare_endpoint_fills_mrp_and_survives_pricing_failure():
     assert payload["products"][1]["specs"]["mrpPrice"] == 25000
     assert payload["products"][1]["mrpSource"] == "priceoye"
     assert payload["meta"]["priceAsOf"] == "2026-12-02"
+    assert payload["meta"]["pricingPending"] is False
 
     def fail(self):
         raise RuntimeError("sheet unavailable")
-    app.state.repository = type("Repo", (), {"get": fail})()
+    app.state.repository = type("Repo", (), {"peek": fail})()
     app.state.response_cache.clear()
     result = client.get("/api/products/compare", params=params)
     assert result.status_code == 200
     assert result.json()["products"][0]["specs"]["mrpPrice"] is None
     assert result.json()["meta"]["priceAsOf"] is None
+
+
+def test_compare_does_not_wait_for_or_cache_missing_pricing():
+    now = datetime.now(timezone.utc)
+    snap, cv, px = Snapshot(products(), now), Snapshot(reviews(), now), Snapshot(prices(), now)
+    app.state.product_repository = type("Repo", (), {"get": lambda self: snap})()
+    app.state.consumer_voice_repository = type("Repo", (), {"get": lambda self: cv})()
+    loaded = {"snapshot": None}
+    app.state.repository = type("Repo", (), {"peek": lambda self: loaded["snapshot"]})()
+    app.state.response_cache.clear()
+    client = TestClient(app)
+    params = {"skuId": "bd-honor-honor-400-pro-12-512"}
+
+    first = client.get("/api/products/compare", params=params).json()
+    assert first["products"][0]["specs"]["mrpPrice"] is None
+    assert first["meta"]["pricingPending"] is True
+
+    loaded["snapshot"] = px  # Pricing finished loading in the background
+    second = client.get("/api/products/compare", params=params).json()
+    assert second["products"][0]["specs"]["mrpPrice"] == 72000
+    assert second["meta"]["pricingPending"] is False
+
+
+def test_peek_starts_loading_in_background_without_waiting():
+    import threading
+    from src.data_sources.google_sheets import GoogleSheetsRepository
+
+    release = threading.Event()
+    repo = GoogleSheetsRepository(ttl_seconds=900, initial_load_timeout_seconds=12)
+    snapshot = Snapshot(prices(), datetime.now(timezone.utc))
+
+    def slow_load():
+        release.wait(5)
+        return snapshot
+    repo._load_from_google = slow_load
+
+    assert repo.peek() is None  # returns at once while the sheet is loading
+    assert repo.peek() is None  # and does not start a second load
+    release.set()
+    repo._load_future.result(timeout=5)
+    for _ in range(50):
+        if repo._snapshot is not None:
+            break
+        threading.Event().wait(0.02)
+    assert repo.peek() is snapshot

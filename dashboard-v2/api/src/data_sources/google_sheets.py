@@ -206,6 +206,36 @@ class GoogleSheetsRepository:
         )
         thread.start()
 
+    def peek(self) -> Snapshot | None:
+        """The current snapshot without ever waiting for Google Sheets.
+
+        Returns None while there is no data yet and starts the initial load in the
+        background, so callers that only enrich their own data (the Product MRP) stay
+        fast after a restart instead of blocking on the pricing sheet.
+        """
+        if self._snapshot is not None:
+            return self.get()  # never blocks once a snapshot exists
+        if self._lock.acquire(blocking=False):  # else a request is loading it right now
+            try:
+                if self._snapshot is None and (
+                    self._load_future is None
+                    or (self._load_future.done() and self._load_future.exception() is not None)
+                ):
+                    self._load_future = self._load_executor.submit(self._load_from_google)
+                    self._load_future.add_done_callback(self._adopt_initial_load)
+            finally:
+                self._lock.release()
+        return None
+
+    def _adopt_initial_load(self, future: Future[Snapshot]) -> None:
+        if future.cancelled() or future.exception() is not None:
+            print("===== GOOGLE SHEET BACKGROUND LOAD ERROR =====", repr(future.exception()))
+            return
+        with self._lock:
+            if self._snapshot is None:
+                self._snapshot = future.result()
+                self._monotonic = time.monotonic()
+
     def get(self) -> Snapshot:
         # Fast path: cached snapshot is still fresh.
         if self._is_fresh():
