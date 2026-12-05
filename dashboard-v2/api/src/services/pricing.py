@@ -6,7 +6,7 @@ from typing import Any
 
 import pandas as pd
 
-from src.domain.pricing import calculate_gap_table
+from src.domain.pricing import calculate_gap_table, stock_state
 
 
 SORTS = {
@@ -23,6 +23,7 @@ SORTS = {
     "gapAmount": "gap_amount",
     "gapPct": "gap_pct",
     "alert": "alert",
+    "comparisonStatus": "comparison_status",
 }
 
 
@@ -340,6 +341,24 @@ def gap(snapshot, params):
                 "alert": nullable(
                     r.get("alert")
                 ),
+
+                # Why a row has or lacks an alert, and how fresh the
+                # competitor price is (it can be up to two days older).
+                "comparisonStatus": nullable(
+                    r.get("comparison_status")
+                ),
+
+                "competitorDate": nullable(
+                    r.get("competitor_date")
+                ),
+
+                "darazStock": nullable(
+                    r.get("daraz_stock")
+                ),
+
+                "competitorStock": nullable(
+                    r.get("competitor_stock")
+                ),
             }
         )
 
@@ -440,6 +459,14 @@ def trend(snapshot, params):
                 "sku": r.get("model"),
                 "memory": r.get("memory"),
                 "price": float(price),
+                # The comparable price index uses the same price as the gap
+                # table (after vouchers) and skips out-of-stock listings.
+                "effectivePrice": (
+                    None
+                    if pd.isna(r.get("effective_price", float("nan")))
+                    else float(r.get("effective_price"))
+                ),
+                "outOfStock": stock_state(r.get("stock_status")) == "out_of_stock",
             }
         )
 

@@ -112,162 +112,129 @@ def enrich_with_sku_master(df: pd.DataFrame, master: pd.DataFrame) -> pd.DataFra
     return out
 
 
-def calculate_gap_table(df: pd.DataFrame) -> pd.DataFrame:
+OUT_OF_STOCK_PATTERN = re.compile(r"out[\s_-]*of[\s_-]*stock|sold[\s_-]*out|unavailable", re.I)
+IN_STOCK_PATTERN = re.compile(r"^(active|available|in[\s_-]*stock|add to cart|buy now)$", re.I)
 
+# Competitor prices older than this many days are not used for a comparison.
+COMPETITOR_LOOKBACK_DAYS = 2
+# Gaps this large almost always come from a wrong SKU match (official vs
+# unofficial stock, a different edition) rather than a real price difference.
+REVIEW_GAP_PCT = 0.15
+
+COMPARISON_STATUSES = (
+    "comparable",
+    "daraz_out_of_stock",
+    "competitor_out_of_stock",
+    "no_competitor",
+    "needs_review",
+)
+
+
+def stock_state(value: Any) -> str:
+    """Normalise the free-text stock column to in_stock / out_of_stock / unknown."""
+    text = _text(value)
+    if not text:
+        return "unknown"
+    if OUT_OF_STOCK_PATTERN.search(text):
+        return "out_of_stock"
+    if IN_STOCK_PATTERN.match(text):
+        return "in_stock"
+    return "unknown"
+
+
+def comparison_status(daraz_stock: Any, competitor_stock: Any, competitor_price: Any, gap_pct: Any) -> str:
+    if daraz_stock == "out_of_stock":
+        return "daraz_out_of_stock"
+    if pd.isna(competitor_price):
+        return "no_competitor"
+    if competitor_stock == "out_of_stock":
+        return "competitor_out_of_stock"
+    if not pd.isna(gap_pct) and abs(float(gap_pct)) > REVIEW_GAP_PCT:
+        return "needs_review"
+    return "comparable"
+
+
+def calculate_gap_table(df: pd.DataFrame) -> pd.DataFrame:
+    """One row per Daraz product, day and competitor.
+
+    Gap % is measured against the competitor price ("Daraz is x% dearer than
+    the competitor"). Only in-stock, same-SKU matches within the review limit
+    get an alert; every other row carries the reason in comparison_status.
+    """
     if df.empty:
         return pd.DataFrame()
 
     work = df.copy()
-
     work["_platform"] = work["platform"].str.casefold()
+    work["_stock"] = work.get("stock_status", pd.Series("", index=work.index)).apply(stock_state)
+    work["_day"] = pd.to_datetime(work["crawl_date"], errors="coerce")
+    work = work[work["_day"].notna()]
 
-    identity = [
-        "crawl_date",
-        "country",
-        "brand",
-        "model",
-        "memory",
-        "_platform"
-    ]
-
+    identity = ["crawl_date", "country", "brand", "model", "memory", "_platform"]
     priced = (
-        work[
-            work["effective_price"].notna()
-        ]
-        .sort_values(
-            "crawl_datetime",
-            ascending=False
-        )
+        work[work["effective_price"].notna()]
+        .sort_values("crawl_datetime", ascending=False)
         .drop_duplicates(identity)
     )
 
+    product = ["country", "brand", "model", "memory"]
 
-    join = [
-        "crawl_date",
-        "country",
-        "brand",
-        "model",
-        "memory"
+    daraz = priced[priced["_platform"].eq("daraz")].rename(columns={
+        "effective_price": "daraz_price",
+        "original_price": "mrp",
+        "product_url": "daraz_url",
+        "_stock": "daraz_stock",
+    })[["crawl_date", "_day", *product, "daraz_price", "mrp", "daraz_url", "daraz_stock"]]
+
+    comp = priced[priced["_platform"].isin(COMPETITORS)].rename(columns={
+        "effective_price": "competitor_price",
+        "product_url": "competitor_url",
+        "_platform": "competitor_platform",
+        "_stock": "competitor_stock",
+    })
+    comp = comp.assign(competitor_day=comp["_day"])[
+        ["_day", "competitor_day", *product, "competitor_platform", "competitor_price", "competitor_url", "competitor_stock"]
     ]
 
-
-    # ==========================
-    # Daraz price source
-    # ==========================
-
-    daraz = (
-        priced[
-            priced["_platform"].eq("daraz")
-        ]
-        .rename(
-            columns={
-                "effective_price": "daraz_price",
-                "original_price": "mrp",
-                "product_url": "daraz_url"
-            }
+    # Use the latest competitor price from the same day or up to
+    # COMPETITOR_LOOKBACK_DAYS before it, separately for each competitor.
+    daraz = daraz.sort_values("_day", kind="stable")
+    merged = []
+    for platform, group in comp.groupby("competitor_platform"):
+        matched = pd.merge_asof(
+            daraz,
+            group.sort_values("_day", kind="stable"),
+            on="_day",
+            by=product,
+            direction="backward",
+            tolerance=pd.Timedelta(days=COMPETITOR_LOOKBACK_DAYS),
         )
-    )
+        merged.append(matched[matched["competitor_price"].notna()])
+    matched = pd.concat(merged, ignore_index=True) if merged else daraz.iloc[0:0]
+    unmatched_keys = matched[["crawl_date", *product]].drop_duplicates()
+    unmatched = daraz.merge(unmatched_keys, on=["crawl_date", *product], how="left", indicator=True)
+    unmatched = unmatched[unmatched["_merge"].eq("left_only")].drop(columns="_merge")
+    gap = pd.concat([matched, unmatched], ignore_index=True)
+    for column in ["competitor_platform", "competitor_url", "competitor_stock", "competitor_day"]:
+        if column not in gap:
+            gap[column] = pd.NA
+    gap["competitor_price"] = pd.to_numeric(gap.get("competitor_price"), errors="coerce")
+    gap["competitor_date"] = pd.to_datetime(gap["competitor_day"], errors="coerce").dt.date
+    gap = gap.drop(columns=["_day", "competitor_day"])
 
+    gap["gap_amount"] = gap["daraz_price"] - gap["competitor_price"]
+    gap["gap_pct"] = (gap["gap_amount"] / gap["competitor_price"]).where(gap["competitor_price"].gt(0))
+    gap["discount_pct"] = (1 - gap["daraz_price"] / gap["mrp"]).where(gap["mrp"].gt(0))
 
-    # keep only required Daraz columns
-    daraz_cols = join + [
-        "daraz_price",
-        "mrp",
-        "daraz_url"
+    gap["comparison_status"] = [
+        comparison_status(d, c, price, pct)
+        for d, c, price, pct in zip(gap["daraz_stock"], gap["competitor_stock"], gap["competitor_price"], gap["gap_pct"])
     ]
-
-    daraz = daraz[daraz_cols]
-
-
-    # ==========================
-    # Competitor price source
-    # ==========================
-
-    comp = (
-        priced[
-            priced["_platform"].isin(COMPETITORS)
-        ]
-        .rename(
-            columns={
-                "effective_price": "competitor_price",
-                "product_url": "competitor_url",
-                "_platform": "competitor_platform"
-            }
-        )
-    )
-
-
-    comp_cols = join + [
-        "competitor_platform",
-        "competitor_price",
-        "competitor_url"
+    gap["alert"] = [
+        alert_level(pct) if status == "comparable" else None
+        for status, pct in zip(gap["comparison_status"], gap["gap_pct"])
     ]
-
-
-    comp = comp[comp_cols]
-
-
-    # ==========================
-    # Merge Daraz + Competitor
-    # ==========================
-
-    gap = daraz.merge(
-        comp,
-        on=join,
-        how="left"
-    )
-
-
-    # ==========================
-    # Calculate gap
-    # ==========================
-
-    gap["gap_amount"] = (
-        gap["daraz_price"]
-        -
-        gap["competitor_price"]
-    )
-
-
-    gap["gap_pct"] = (
-        gap["gap_amount"]
-        /
-        gap["daraz_price"]
-    )
-
-
-    # ==========================
-    # Discount %
-    # Formula:
-    # 1 - Effective Price / Original Price
-    # ==========================
-
-    gap["discount_pct"] = (
-        1
-        -
-        gap["daraz_price"]
-        /
-        gap["mrp"]
-    ).where(
-        gap["mrp"].gt(0)
-    )
-
-
-    gap["alert"] = (
-        gap["gap_pct"]
-        .apply(alert_level)
-    )
-
-
-    gap["product_id"] = gap.apply(
-        lambda r: product_id(
-            r.country,
-            r.brand,
-            r.model,
-            r.memory
-        ),
-        axis=1
-    )
-
-
-    return gap
+    gap["product_id"] = [
+        product_id(*values) for values in zip(gap["country"], gap["brand"], gap["model"], gap["memory"])
+    ]
+    return gap.sort_values(["crawl_date", *product], ascending=[False, True, True, True, True], kind="stable").reset_index(drop=True)

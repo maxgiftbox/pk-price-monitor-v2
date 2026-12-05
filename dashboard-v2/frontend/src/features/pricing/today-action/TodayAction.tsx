@@ -220,7 +220,9 @@ export function TodayAction({ initialData }: { initialData?: GapResponse }){
 
     rows,
 
-    latestDate
+    latestDate,
+
+    held
 
   } = useMemo(()=>{
 
@@ -231,7 +233,9 @@ export function TodayAction({ initialData }: { initialData?: GapResponse }){
 
         rows:[],
 
-        latestDate:"-"
+        latestDate:"-",
+
+        held:{} as Record<string, number>
 
       };
 
@@ -252,7 +256,9 @@ export function TodayAction({ initialData }: { initialData?: GapResponse }){
 
         rows:[],
 
-        latestDate:"-"
+        latestDate:"-",
+
+        held:{} as Record<string, number>
 
       };
 
@@ -388,11 +394,24 @@ export function TodayAction({ initialData }: { initialData?: GapResponse }){
 
 
 
+    // Rows kept out of the lists, by reason, for the note above them.
+    const heldCounts: Record<string, number> = {};
+    source
+      .filter((r:any)=>r.date === latest)
+      .forEach((r:any)=>{
+        const status = r.comparisonStatus;
+        if(status && status !== "comparable" && status !== "no_competitor"){
+          heldCounts[status] = (heldCounts[status] ?? 0) + 1;
+        }
+      });
+
     return {
 
       rows:filtered,
 
-      latestDate:latest
+      latestDate:latest,
+
+      held:heldCounts
 
     };
 
@@ -501,6 +520,19 @@ const orangeRows = useMemo(
         </div>
       )}
 
+
+      <p className="mb-3 text-xs text-slate-500">
+        In-stock listings on both sides, same SKU. Gap % = (Daraz − competitor) ÷ competitor, after vouchers.
+        {(held.needs_review || held.daraz_out_of_stock || held.competitor_out_of_stock) ? (
+          <>
+            {" "}Not listed:
+            {held.needs_review ? ` ${held.needs_review} with a gap above 15% to check;` : ""}
+            {held.daraz_out_of_stock ? ` ${held.daraz_out_of_stock} out of stock on Daraz;` : ""}
+            {held.competitor_out_of_stock ? ` ${held.competitor_out_of_stock} out of stock at the competitor;` : ""}
+            {" "}see Price Gap Analysis below.
+          </>
+        ) : null}
+      </p>
 
       {/* Venture / Country Selector */}
 
