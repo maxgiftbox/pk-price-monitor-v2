@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Cell, Pie, PieChart, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip } from "recharts";
 
@@ -9,6 +9,25 @@ const COLORS = ["#fb7185", "#fb923c", "#facc15", "#38bdf8", "#34d399"];
 const sentimentLabel = { all: "All", positive: "Positive", neutral: "Neutral", negative: "Negative" } as const;
 type FilterState = { venture: string; brand: string; productIds: string; dateFrom: string; dateTo: string };
 const emptyFilter = (): FilterState => ({ venture: "", brand: "", productIds: "", dateFrom: "", dateTo: "" });
+export const DEFAULT_WINDOW_DAYS = 7;
+const addDays = (iso: string, days: number) => {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+/** The last 7 days of data, ending on the newest review date. */
+export const defaultWindow = (latest: string | null | undefined, earliest?: string | null) => {
+  if (!latest) return { dateFrom: "", dateTo: "" };
+  const from = addDays(latest, -(DEFAULT_WINDOW_DAYS - 1));
+  return { dateFrom: earliest && from < earliest ? earliest : from, dateTo: latest };
+};
+const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+export function windowLabel(filter: { dateFrom: string; dateTo: string }, latest?: string | null, earliest?: string | null) {
+  if (!filter.dateFrom && !filter.dateTo) return "All time";
+  const standard = defaultWindow(latest, earliest);
+  const range = `${filter.dateFrom ? shortDate(filter.dateFrom) : "Start"} – ${filter.dateTo ? shortDate(filter.dateTo) : "latest"}`;
+  return filter.dateFrom === standard.dateFrom && filter.dateTo === standard.dateTo ? `Last ${DEFAULT_WINDOW_DAYS} days · ${range}` : range;
+}
 // The Product module links here with ?venture=PK&productId=1&productId=2 to open one product's reviews.
 const linkedFilter = (): FilterState => {
   const params = new URLSearchParams(window.location.search);
@@ -54,13 +73,16 @@ function LocalFilters({ label, value, onChange, options }: {
       <label className="product-filter">Product<select value={value.productIds} onChange={(event) => onChange({ ...value, productIds: event.target.value })}><option value="">All products</option>{products.map((item) => <option key={`${item.venture}-${item.id}`} value={item.ids.join(",")}>{item.name}</option>)}</select></label>
       <label>From<input type="date" lang="en" min={options?.dateRange.min ?? undefined} max={options?.dateRange.max ?? undefined} value={value.dateFrom} onChange={(event) => onChange({ ...value, dateFrom: event.target.value })} /></label>
       <label>To<input type="date" lang="en" min={options?.dateRange.min ?? undefined} max={options?.dateRange.max ?? undefined} value={value.dateTo} onChange={(event) => onChange({ ...value, dateTo: event.target.value })} /></label>
-      <button onClick={() => onChange(emptyFilter())}>Reset</button>
+      <div className="module-filter-actions">
+        <button onClick={() => onChange({ ...value, dateFrom: "", dateTo: "" })}>All time</button>
+        <button onClick={() => onChange({ ...emptyFilter(), ...defaultWindow(options?.dateRange.max, options?.dateRange.min) })}>Reset</button>
+      </div>
     </div>
   </details>;
 }
 
-function SectionHeader({ eyebrow, title, count, filter }: { eyebrow: string; title: string; count?: number; filter: React.ReactNode }) {
-  return <header className="section-heading"><div><span>{eyebrow}</span><h2>{title}</h2>{count != null && <small>{count} matching reviews</small>}</div>{filter}</header>;
+function SectionHeader({ eyebrow, title, count, period, filter }: { eyebrow: string; title: string; count?: number; period?: string; filter: React.ReactNode }) {
+  return <header className="section-heading"><div><span>{eyebrow}</span><h2>{title}</h2>{count != null && <small>{count} matching reviews{period ? ` · ${period}` : ""}</small>}</div>{filter}</header>;
 }
 
 export function ConsumerVoiceDashboard() {
@@ -70,13 +92,29 @@ export function ConsumerVoiceDashboard() {
   const [reviewsFilter, setReviewsFilter] = useState<FilterState>(linkedFilter);
   const [sentiment, setSentiment] = useState<keyof typeof sentimentLabel>("all");
   const [sort, setSort] = useState("recent");
+  const latest = filters.data?.options.dateRange.max;
+  const earliest = filters.data?.options.dateRange.min;
+
+  // Open on the last 7 days once the newest review date is known. A link from the
+  // Product module to one product's reviews keeps all of that product's history.
+  const [windowApplied, setWindowApplied] = useState(false);
+  useEffect(() => {
+    if (windowApplied || !latest) return;
+    setWindowApplied(true);
+    const start = (filter: FilterState) => (filter.productIds || filter.dateFrom || filter.dateTo ? filter : { ...filter, ...defaultWindow(latest, earliest) });
+    setOverviewFilter(start);
+    setSignalsFilter(start);
+    setReviewsFilter(start);
+  }, [latest, earliest, windowApplied]);
+  // Wait for the filter options so the page does not load all-time data first.
+  const ready = windowApplied || filters.isError || (filters.isSuccess && !latest);
 
   const overviewParams = useMemo(() => buildParams(overviewFilter, "overview"), [overviewFilter]);
   const signalsParams = useMemo(() => buildParams(signalsFilter, "signals"), [signalsFilter]);
   const reviewsParams = useMemo(() => buildParams(reviewsFilter, "reviews", { sentiment, sort, limit: "24" }), [reviewsFilter, sentiment, sort]);
-  const overview = useQuery({ queryKey: ["consumer-voice-overview", overviewParams.toString()], queryFn: () => consumerVoiceApi.dashboard(overviewParams) });
-  const signals = useQuery({ queryKey: ["consumer-voice-signals", signalsParams.toString()], queryFn: () => consumerVoiceApi.dashboard(signalsParams) });
-  const reviews = useQuery({ queryKey: ["consumer-voice-reviews", reviewsParams.toString()], queryFn: () => consumerVoiceApi.dashboard(reviewsParams) });
+  const overview = useQuery({ queryKey: ["consumer-voice-overview", overviewParams.toString()], queryFn: () => consumerVoiceApi.dashboard(overviewParams), enabled: ready });
+  const signals = useQuery({ queryKey: ["consumer-voice-signals", signalsParams.toString()], queryFn: () => consumerVoiceApi.dashboard(signalsParams), enabled: ready });
+  const reviews = useQuery({ queryKey: ["consumer-voice-reviews", reviewsParams.toString()], queryFn: () => consumerVoiceApi.dashboard(reviewsParams), enabled: ready });
 
   const options = filters.data?.options;
   const overviewData = overview.data;
@@ -98,8 +136,8 @@ export function ConsumerVoiceDashboard() {
     <div className="page-intro"><div><span>Consumer Voice Intelligence</span><h1>Customer experience at a glance</h1></div><p>{sourceMeta?.stale ? "Using the latest saved snapshot" : "Data Synced"}{refreshedAt ? ` - ${refreshedAt}` : ""}</p></div>
 
     <section className="dashboard-module overview-module">
-      <SectionHeader eyebrow="Business overview" title="Ratings and experience health" count={overviewData?.meta?.filteredCount} filter={<LocalFilters label="Business overview" value={overviewFilter} onChange={setOverviewFilter} options={options} />} />
-      {overview.isLoading ? <div className="module-loading">Loading overview…</div> : <>
+      <SectionHeader eyebrow="Business overview" title="Ratings and experience health" count={overviewData?.meta?.filteredCount} period={windowLabel(overviewFilter, latest, earliest)} filter={<LocalFilters label="Business overview" value={overviewFilter} onChange={setOverviewFilter} options={options} />} />
+      {overview.isPending ? <div className="module-loading">Loading overview…</div> : <>
         <div className="metric-grid compact-metrics">
           <MetricCard label="Overall rating" value={overviewData?.metrics?.averageRating?.toFixed(2) ?? "—"} note={`${overviewData?.metrics?.ratedReviewCount ?? 0} rated`} accent="accent-violet" />
           <MetricCard label="Positive rate" value={overviewData?.metrics?.positiveRate != null ? `${Math.round(overviewData.metrics.positiveRate * 100)}%` : "—"} note="4–5 star share" accent="accent-emerald" />
@@ -119,8 +157,8 @@ export function ConsumerVoiceDashboard() {
     </section>
 
     <section className="dashboard-module signals-module">
-      <SectionHeader eyebrow="Customer signals" title="Topics and exceptions" count={signalsData?.meta?.filteredCount} filter={<LocalFilters label="Customer signals" value={signalsFilter} onChange={setSignalsFilter} options={options} />} />
-      {signals.isLoading ? <div className="module-loading">Loading signals…</div> : <div className="signals-grid compact-signals">
+      <SectionHeader eyebrow="Customer signals" title="Topics and exceptions" count={signalsData?.meta?.filteredCount} period={windowLabel(signalsFilter, latest, earliest)} filter={<LocalFilters label="Customer signals" value={signalsFilter} onChange={setSignalsFilter} options={options} />} />
+      {signals.isPending ? <div className="module-loading">Loading signals…</div> : <div className="signals-grid compact-signals">
         <article className="panel tag-panel"><header><div><span>Customer language</span><h3>Detailed review themes</h3></div><span className="panel-note">Aspect · sentiment</span></header>
           <div className="tag-cloud">{signalsData?.tags?.length ? signalsData.tags.slice(0, 14).map((tag) => <span key={`${tag.label}-${tag.sentiment}`} className={`tag tag-${tag.sentiment}`} style={{ fontSize: `${Math.min(15, 11 + tag.count * 0.22)}px` }}><span>{tag.label}</span><em>{tag.sentiment}</em><b>{tag.count}</b></span>) : <p className="empty">No recurring themes.</p>}</div>
         </article>
@@ -131,10 +169,10 @@ export function ConsumerVoiceDashboard() {
     </section>
 
     <section className="dashboard-module review-section compact-review-section">
-      <SectionHeader eyebrow="Review explorer" title="Read the customer voice" count={reviewData?.meta?.filteredCount} filter={<LocalFilters label="Review explorer" value={reviewsFilter} onChange={setReviewsFilter} options={options} />} />
+      <SectionHeader eyebrow="Review explorer" title="Read the customer voice" count={reviewData?.meta?.filteredCount} period={windowLabel(reviewsFilter, latest, earliest)} filter={<LocalFilters label="Review explorer" value={reviewsFilter} onChange={setReviewsFilter} options={options} />} />
       <div className="review-toolbar"><div className="segments">{Object.entries(sentimentLabel).map(([key, label]) => <button key={key} className={sentiment === key ? "active" : ""} onClick={() => setSentiment(key as keyof typeof sentimentLabel)}>{label}</button>)}</div><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="recent">Most recent</option><option value="helpful">Most helpful</option></select></div>
-      {reviews.isLoading ? <div className="module-loading">Loading reviews…</div> : <div className="review-grid">{reviewData?.reviews?.map((review) => <article className="review-card" key={review.id}>{review.images.length > 0 && <div className="review-images">{review.images.map((image, index) => <img key={image} src={image} alt={`${review.productName} customer photo ${index + 1}`} loading="lazy" />)}</div>}<div className="review-body"><div className="review-top"><Stars rating={review.rating} /><span>{review.date}</span></div><h3 title={review.productName}>{review.productName}</h3><p>{review.review || "No written review"}</p><div className="review-tags">{review.tags.slice(0, 2).map((tag) => <span key={tag}>{tag}</span>)}</div><footer><span>{review.venture} · {review.brand}</span><span>Helpful {review.upvotes}</span></footer></div></article>)}</div>}
-      {!reviews.isLoading && !reviewData?.reviews?.length && <p className="empty">No reviews match the selected filters.</p>}
+      {reviews.isPending ? <div className="module-loading">Loading reviews…</div> : <div className="review-grid">{reviewData?.reviews?.map((review) => <article className="review-card" key={review.id}>{review.images.length > 0 && <div className="review-images">{review.images.map((image, index) => <img key={image} src={image} alt={`${review.productName} customer photo ${index + 1}`} loading="lazy" />)}</div>}<div className="review-body"><div className="review-top"><Stars rating={review.rating} /><span>{review.date}</span></div><h3 title={review.productName}>{review.productName}</h3><p>{review.review || "No written review"}</p><div className="review-tags">{review.tags.slice(0, 2).map((tag) => <span key={tag}>{tag}</span>)}</div><footer><span>{review.venture} · {review.brand}</span><span>Helpful {review.upvotes}</span></footer></div></article>)}</div>}
+      {!reviews.isPending && !reviewData?.reviews?.length && <p className="empty">No reviews match the selected filters.</p>}
     </section>
   </div>;
 }

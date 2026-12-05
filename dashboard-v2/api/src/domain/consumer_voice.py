@@ -58,6 +58,14 @@ def _clean_text(value: object) -> str:
     return "" if text.casefold() in MISSING else text
 
 
+def _review_text(value: object) -> str:
+    """Review text with escaped line breaks ("\\n" stored as two characters) turned into real ones."""
+    text = _clean_text(value)
+    text = re.sub(r"\\r\\n|\\n|\\r", "\n", text).replace("\\t", " ")
+    text = "\n".join(line.strip() for line in text.splitlines())
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
 def _brand(product_name: str) -> str:
     value = product_name.casefold()
     for name in [*PHONE_BRANDS, *(alias for alias in BRAND_ALIASES if alias != "mi")]:
@@ -132,7 +140,7 @@ def prepare_reviews(raw: pd.DataFrame) -> pd.DataFrame:
     data["created_at"] = pd.to_datetime(data["create_date_short"], errors="coerce")
     data["product_id"] = data["product_id"].astype(str).str.replace(r"\.0$", "", regex=True)
     data["product_name"] = data["product_name"].map(_clean_text)
-    data["review_content"] = data["review_content"].map(_clean_text)
+    data["review_content"] = data["review_content"].map(_review_text)
     data["is_seller_reply"] = data["review_content"].map(_is_seller_reply)
     supplied_brand = data["brand"].map(_clean_text)
     data["brand"] = supplied_brand.where(supplied_brand != "", data["product_name"].map(_brand)).map(canonical_brand)

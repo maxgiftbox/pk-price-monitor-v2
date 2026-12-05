@@ -126,3 +126,11 @@ def test_filter_options_cascade_and_group_duplicate_model_names():
     assert len(products) == 2
     pk_product = next(product for product in products if product["venture"] == "PK")
     assert pk_product["ids"] == ["1", "2"]
+
+
+def test_escaped_line_breaks_in_reviews_become_real_ones():
+    from src.domain.consumer_voice import _review_text
+
+    assert _review_text("Performance:Best\\n Battery Life:Superb") == "Performance:Best\nBattery Life:Superb"
+    assert _review_text("claim warranty , \\r\\n\\n\\n\\nPlease seller") == "claim warranty ,\n\nPlease seller"
+    assert _review_text("nan") == ""
