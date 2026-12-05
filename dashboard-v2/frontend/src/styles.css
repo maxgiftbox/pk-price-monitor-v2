@@ -239,7 +239,6 @@ th:nth-child(1),td:nth-child(1){min-width:92px}th:nth-child(2),td:nth-child(2){m
 .product-group-toggle { width: 100%; padding: 4px 9px; display: flex; align-items: center; gap: 5px; border: 0; color: #6d28d9; background: transparent; font: inherit; font-size: 8px; font-weight: 850; letter-spacing: .12em; text-align: left; text-transform: uppercase; cursor: pointer; }
 .product-group-toggle:hover { background: rgba(124,58,237,.06); }.product-group-caret { width: 9px; font-size: 9px; letter-spacing: 0; }
 .product-voice-group th { background: #fdf2f8; }.product-voice-group .product-group-toggle { color: #be185d; }.product-voice-group .product-group-toggle:hover { background: rgba(190,24,93,.06); }
-.product-voice-asof { color: #9d174d; font-weight: 650; letter-spacing: 0; text-transform: none; }
 .product-voice-rating { color: #b45309; }.product-voice-sub { color: #64748b; font-size: 10px; }.product-voice-scope { margin-top: 1px; color: #64748b; font-size: 9px; font-style: italic; }
 .product-voice-positive { color: #047857; font-weight: 750; }.product-voice-negative { color: #be123c; font-weight: 750; }
 .product-voice-link { margin-left: 6px; color: #7c3aed; font-size: 9px; font-weight: 750; text-decoration: none; white-space: nowrap; }.product-voice-link:hover { text-decoration: underline; }

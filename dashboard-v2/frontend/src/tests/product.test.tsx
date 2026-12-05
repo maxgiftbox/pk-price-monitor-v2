@@ -80,12 +80,12 @@ test('shows Consumer Voice metrics, group signals and a link to the reviews', ()
     ],
   };
   render(<ComparisonBoard data={withVoice} loading={false} />);
-  expect(screen.getByText(/Daraz reviews to 2026-11-29/)).toBeInTheDocument();
+  expect(screen.queryByText(/Daraz reviews to/)).not.toBeInTheDocument();
   expect(screen.getByText('★ 4.3')).toBeInTheDocument();
   expect(screen.getByText('All variants of this model')).toBeInTheDocument();
   expect(screen.getByText('82%')).toBeInTheDocument();
   expect(screen.getByText('Battery life')).toBeInTheDocument();
-  expect(screen.getByText('3 of 12 recent')).toBeInTheDocument();
+  expect(screen.queryByText('Alerts (90 days)')).not.toBeInTheDocument();
   expect(screen.getByText('No reviews linked')).toBeInTheDocument();
   expect(screen.getByText('10 mentions · 5 negative')).toHaveClass('is-negative');
   expect(screen.getByRole('link', { name: /View in Consumer Voice/ }))
@@ -106,7 +106,7 @@ test('shows the Daraz MRP from Pricing in local currency', () => {
   };
   render(<ComparisonBoard data={priced} loading={false} />);
   expect(screen.getByText('PKR 129,999')).toHaveAttribute('title', 'MRP on PriceOye, Pricing crawl of 2026-12-03');
-  expect(screen.getByText(/MRP from the latest Pricing crawl \(2026-12-03\)/)).toBeInTheDocument();
+  expect(screen.queryByText(/latest Pricing crawl/)).not.toBeInTheDocument();
   expect(screen.getByText('—')).toBeInTheDocument();
 });
 

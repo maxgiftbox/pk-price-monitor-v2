@@ -52,13 +52,6 @@ const VOICE_ROWS: { label: string; render: (voice: ProductVoice, product: Compar
   },
   { label: 'Most praised', render: (voice) => voice.topPraise ?? '—' },
   { label: 'Most complained', render: (voice) => voice.topComplaint ?? '—' },
-  {
-    label: 'Alerts (90 days)',
-    render: (voice) => <span className={voice.recentAlertCount ? 'product-voice-negative' : undefined}
-      title="1–2 star reviews and reviews mentioning issues such as overheating or warranty">
-      {voice.recentAlertCount} of {voice.recentReviewCount} recent
-    </span>,
-  },
 ];
 
 function GroupSignal({ voice, groupId }: { voice?: ProductVoice | null; groupId: string }) {
@@ -119,8 +112,6 @@ export function ComparisonBoard({ data, loading, differencesOnly = false }: {
   const hasGroupSignals = (groupId: string) => data.products.some((product) => product.voice?.groupSignals[groupId]?.mentions);
   const columns = data.products.length + 1;
   const voiceCollapsed = collapsed.has('voice');
-  const groupNote = (groupId: string) => (groupId === 'commercial' && data.meta.priceAsOf
-    ? <span className="product-voice-asof"> · MRP from the latest Pricing crawl ({data.meta.priceAsOf})</span> : null);
 
   return <section className="product-board-card">
     <div className="product-table-scroll">
@@ -147,8 +138,7 @@ export function ComparisonBoard({ data, loading, differencesOnly = false }: {
         <tbody>
           <tr className="product-group-row product-voice-group">
             <th colSpan={columns}>
-              <GroupToggle label="Consumer Voice" collapsed={voiceCollapsed} onToggle={() => toggle('voice')}
-                extra={data.meta.voiceAsOf ? <span className="product-voice-asof"> · Daraz reviews to {data.meta.voiceAsOf}</span> : null} />
+              <GroupToggle label="Consumer Voice" collapsed={voiceCollapsed} onToggle={() => toggle('voice')} />
             </th>
           </tr>
           {!voiceCollapsed && (hasVoice
@@ -164,7 +154,7 @@ export function ComparisonBoard({ data, loading, differencesOnly = false }: {
             const heading = hasGroupSignals(group.id)
               ? <tr className="product-group-row" key={`${group.id}-heading`}>
                 <th className="product-spec-column">
-                  <GroupToggle label={group.label} collapsed={isCollapsed} onToggle={() => toggle(group.id)} extra={groupNote(group.id)} />
+                  <GroupToggle label={group.label} collapsed={isCollapsed} onToggle={() => toggle(group.id)} />
                 </th>
                 {data.products.map((product) => <td key={`${product.skuId}-${group.id}-signal`}>
                   <GroupSignal voice={product.voice} groupId={group.id} />
@@ -172,7 +162,7 @@ export function ComparisonBoard({ data, loading, differencesOnly = false }: {
               </tr>
               : <tr className="product-group-row" key={`${group.id}-heading`}>
                 <th colSpan={columns}>
-                  <GroupToggle label={group.label} collapsed={isCollapsed} onToggle={() => toggle(group.id)} extra={groupNote(group.id)} />
+                  <GroupToggle label={group.label} collapsed={isCollapsed} onToggle={() => toggle(group.id)} />
                 </th>
               </tr>;
             return [
