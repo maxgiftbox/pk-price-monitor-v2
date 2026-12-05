@@ -50,6 +50,7 @@ def test_gtm_details_and_endpoints():
     original = app.state.social_intelligence_repository
     app.state.social_intelligence_repository = type("Repo", (), {"get": lambda self: snapshot})()
     app.state.response_cache.clear()
+    app.state.content_cache.clear()
     try:
         client = TestClient(app)
         response = client.get("/api/social-intelligence/gtm")
@@ -60,6 +61,7 @@ def test_gtm_details_and_endpoints():
     finally:
         app.state.social_intelligence_repository = original
         app.state.response_cache.clear()
+        app.state.content_cache.clear()
 
 
 def test_gtm_is_rebuilt_only_when_the_rows_change(monkeypatch):
@@ -79,6 +81,7 @@ def test_gtm_is_rebuilt_only_when_the_rows_change(monkeypatch):
     original = app.state.social_intelligence_repository
     app.state.social_intelligence_repository = type("Repo", (), {"get": lambda self: current["snapshot"]})()
     app.state.response_cache.clear()
+    app.state.content_cache.clear()
     try:
         client = TestClient(app)
         for snapshot in snapshots:
@@ -86,6 +89,10 @@ def test_gtm_is_rebuilt_only_when_the_rows_change(monkeypatch):
             body = client.get("/api/social-intelligence/gtm").json()
             assert body["meta"]["cacheGeneratedAt"] == snapshot.generated_at.isoformat()
             assert len(body["rows"]) == 4
+        assert len(calls) == 1
+        # the 15-minute response cache expiring does not force a rebuild either
+        app.state.response_cache.clear()
+        client.get("/api/social-intelligence/gtm")
         assert len(calls) == 1
         changed = fixture()
         changed.loc[0, "title"] = "TECNO 12.12 Sale"
@@ -95,3 +102,4 @@ def test_gtm_is_rebuilt_only_when_the_rows_change(monkeypatch):
     finally:
         app.state.social_intelligence_repository = original
         app.state.response_cache.clear()
+        app.state.content_cache.clear()
