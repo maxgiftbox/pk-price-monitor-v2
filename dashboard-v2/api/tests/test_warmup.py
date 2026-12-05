@@ -26,3 +26,27 @@ def test_startup_warming_starts_every_source_without_blocking_and_survives_failu
 
     assert all(fake.peeks == 1 for fake in fakes.values())
     assert set(started) == set(names) - {"product_repository"}
+
+
+def test_response_prewarm_retries_while_a_sheet_is_still_loading(monkeypatch):
+    import src.main as main
+    from src.data_sources.google_sheets import DataSourceUnavailable
+
+    attempts = {"gtm": 0}
+
+    def gtm():
+        attempts["gtm"] += 1
+        if attempts["gtm"] < 3:
+            raise DataSourceUnavailable("loading")
+
+    def broken(**_kwargs):
+        raise ValueError("bad data")
+
+    monkeypatch.setattr(main, "social_intelligence_gtm_rows", gtm)
+    monkeypatch.setattr(main, "social_intelligence_gtm_details", lambda: None)
+    monkeypatch.setattr(main, "weekly_brief_data", broken)
+
+    built = main.warm_responses(attempts=5, pause_seconds=0)
+
+    assert attempts["gtm"] == 3
+    assert built == ["social-gtm", "social-gtm-details"]
