@@ -259,6 +259,12 @@ app.state.response_cache = ResponseCache(
     ttl_seconds=int(os.getenv("PRICING_RESPONSE_CACHE_TTL_SECONDS", "900")),
     max_entries=int(os.getenv("PRICING_RESPONSE_CACHE_MAX_ENTRIES", "256")),
 )
+# Responses keyed on data_fingerprint() stay right for as long as the rows do, so
+# they do not need the 15-minute expiry; a data change gives them a new key.
+app.state.content_cache = ResponseCache(
+    ttl_seconds=int(os.getenv("CONTENT_CACHE_TTL_SECONDS", str(24 * 3600))),
+    max_entries=int(os.getenv("CONTENT_CACHE_MAX_ENTRIES", "64")),
+)
 
 WARM_REPOSITORIES = (
     "repository",
@@ -441,6 +447,8 @@ def weekly_brief_data(
         data_fingerprint(social_snapshot),
         country,
         week,
+        # without a week the brief shows the last full week, which moves on Mondays
+        None if week else datetime.now(timezone.utc).date().isoformat(),
     )
 
     def build():
@@ -451,7 +459,7 @@ def weekly_brief_data(
             week=week,
         )
 
-    payload = app.state.response_cache.get_or_compute(key, build)
+    payload = app.state.content_cache.get_or_compute(key, build)
     return {
         **payload,
         "meta": {
@@ -744,7 +752,7 @@ def social_intelligence_gtm_rows():
     # ~1,700 posts / 850 KB: cache the encoded body so a hit skips building and encoding it.
     snapshot = app.state.social_intelligence_repository.get()
     key = ("social-intelligence-gtm", data_fingerprint(snapshot))
-    body = app.state.response_cache.get_or_compute(key, lambda: _json_bytes(social_gtm_rows(snapshot.data)))
+    body = app.state.content_cache.get_or_compute(key, lambda: _json_bytes(social_gtm_rows(snapshot.data)))
     return _with_meta(body, _social_meta(snapshot))
 
 
@@ -752,7 +760,7 @@ def social_intelligence_gtm_rows():
 def social_intelligence_gtm_details():
     snapshot = app.state.social_intelligence_repository.get()
     key = ("social-intelligence-gtm-details", data_fingerprint(snapshot))
-    body = app.state.response_cache.get_or_compute(key, lambda: _json_bytes(social_gtm_details(snapshot.data)))
+    body = app.state.content_cache.get_or_compute(key, lambda: _json_bytes(social_gtm_details(snapshot.data)))
     return Response(body, media_type="application/json")
 
 
