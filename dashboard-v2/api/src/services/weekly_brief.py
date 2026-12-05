@@ -8,9 +8,9 @@ from typing import Any
 
 import pandas as pd
 
+from src.domain.brands import PHONE_BRANDS, brand_key, canonical_brand, is_operator
+
 COUNTRY_NAMES = {"PK": "Pakistan", "BD": "Bangladesh"}
-BRAND_PARENT = {"redmi": "xiaomi", "poco": "xiaomi"}
-BRAND_NAMES = {"samsung": "Samsung", "xiaomi": "Xiaomi", "oppo": "OPPO", "tecno": "TECNO", "vivo": "vivo", "realme": "realme", "honor": "HONOR", "infinix": "Infinix", "nubia": "Nubia", "itel": "itel", "apple": "Apple", "oneplus": "OnePlus", "motorola": "Motorola"}
 TOPIC_PATTERNS = [
     ("Original / genuine", r"original|genuine|authentic|sealed|pin pack|intact"),
     ("Delivery", r"deliver|fast|late|on time"), ("Packaging", r"pack"),
@@ -24,14 +24,17 @@ EXCLUDED_MARKET_CATEGORIES = {"mobile", "electronics", "brand / marketing"}
 def normalize_brands(value: Any) -> list[str]:
     result: list[str] = []
     for part in str(value or "").split(";"):
-        key = BRAND_PARENT.get(part.strip().casefold(), part.strip().casefold())
-        if key and key not in {"nan", "none", "other", "all brand", "all brands"} and key not in result:
+        # Operators (Jazz, Grameenphone…) are market news, not brands to rank.
+        key = "" if is_operator(part) else brand_key(part)
+        if key and key not in {"other", "all brand", "all brands"} and key not in result:
             result.append(key)
     return result
 
 
 def brand_name(key: str) -> str:
-    return BRAND_NAMES.get(key, key[:1].upper() + key[1:])
+    if key in PHONE_BRANDS:
+        return PHONE_BRANDS[key]
+    return canonical_brand(key)[:1].upper() + canonical_brand(key)[1:]
 
 
 def _first_sentence(value: Any, limit: int = 180) -> str:

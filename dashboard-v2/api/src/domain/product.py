@@ -7,6 +7,8 @@ from typing import Any
 
 import pandas as pd
 
+from src.domain.brands import canonical_brand
+
 
 TEXT_COLUMNS = [
     "brand", "model", "memory", "standard_model_memory", "product_id",
@@ -129,6 +131,7 @@ def prepare_product_features(raw: pd.DataFrame) -> pd.DataFrame:
     frame["venture"] = frame["venture"].str.upper().replace("", "PK")
     # Rows the weekly sync has queued but not researched yet have no specs to show.
     frame = frame[frame["spec_status"].str.casefold() != "pending"]
+    frame["brand"] = frame["brand"].map(canonical_brand)
     frame["memory"] = frame["memory"].apply(normalize_memory)
     frame["sku_id"] = frame.apply(
         lambda row: product_sku_id(

@@ -85,7 +85,7 @@ def test_official_sheet_schema_uses_supplied_brand_and_product_name():
     }])
     prepared = ConsumerVoiceRepository._validate(raw)
     assert prepared.iloc[0]["product_name"] == "A model without a brand"
-    assert prepared.iloc[0]["brand"] == "Honor"
+    assert prepared.iloc[0]["brand"] == "HONOR"
 
 
 def test_dashboard_section_only_returns_required_payload():

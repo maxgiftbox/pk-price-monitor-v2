@@ -5,6 +5,8 @@ from typing import Iterable
 
 import pandas as pd
 
+from src.domain.brands import BRAND_ALIASES, PHONE_BRANDS, canonical_brand
+
 
 MISSING = {"", "\\n", "nan", "none", "null"}
 
@@ -58,9 +60,9 @@ def _clean_text(value: object) -> str:
 
 def _brand(product_name: str) -> str:
     value = product_name.casefold()
-    for brand in ["Samsung", "Realme", "Oppo", "Xiaomi", "Vivo", "Tecno", "Infinix", "Apple"]:
-        if brand.casefold() in value:
-            return brand
+    for name in [*PHONE_BRANDS, *(alias for alias in BRAND_ALIASES if alias != "mi")]:
+        if re.search(rf"\b{re.escape(name)}\b", value):
+            return canonical_brand(name)
     return "Other"
 
 
@@ -133,7 +135,7 @@ def prepare_reviews(raw: pd.DataFrame) -> pd.DataFrame:
     data["review_content"] = data["review_content"].map(_clean_text)
     data["is_seller_reply"] = data["review_content"].map(_is_seller_reply)
     supplied_brand = data["brand"].map(_clean_text)
-    data["brand"] = supplied_brand.where(supplied_brand != "", data["product_name"].map(_brand))
+    data["brand"] = supplied_brand.where(supplied_brand != "", data["product_name"].map(_brand)).map(canonical_brand)
     data["rating_valid"] = data["rating"].between(1, 5)
     data["sensitive_terms"] = data["review_content"].map(_sensitive)
     data["sentiment"] = [
