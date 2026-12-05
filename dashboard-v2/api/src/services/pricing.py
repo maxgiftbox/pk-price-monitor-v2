@@ -6,7 +6,7 @@ from typing import Any
 
 import pandas as pd
 
-from src.domain.pricing import calculate_gap_table, stock_state
+from src.domain.pricing import calculate_gap_table, daraz_stock, daraz_stock_index, stock_state
 
 
 SORTS = {
@@ -75,10 +75,19 @@ def _apply_date_window(
     return df
 
 
-def _get_gap_frame(snapshot):
+def _availability_data(availability):
+    """The Availability rows, or None while that snapshot is not loaded yet."""
+    return None if availability is None else availability.data
+
+
+def _availability_stamp(availability):
+    return None if availability is None else availability.generated_at
+
+
+def _get_gap_frame(snapshot, availability=None):
     global _gap_cache_key, _gap_cache_frame
 
-    cache_key = snapshot.generated_at
+    cache_key = (snapshot.generated_at, _availability_stamp(availability))
 
     if _gap_cache_frame is None or _gap_cache_key != cache_key:
         with _gap_cache_lock:
@@ -89,7 +98,9 @@ def _get_gap_frame(snapshot):
                     default_days=GAP_WINDOW_DAYS,
                     max_days=GAP_WINDOW_DAYS,
                 )
-                _gap_cache_frame = calculate_gap_table(recent_data)
+                _gap_cache_frame = calculate_gap_table(
+                    recent_data, _availability_data(availability)
+                )
                 _gap_cache_key = cache_key
 
     # Return a shallow copy so filtering/pagination in gap()
@@ -214,10 +225,10 @@ def filters(
     }
 
 
-def gap(snapshot, params):
+def gap(snapshot, params, availability=None):
     # Use cached calculated gap table instead of recalculating
     # calculate_gap_table(snapshot.data) for every request.
-    frame = _get_gap_frame(snapshot)
+    frame = _get_gap_frame(snapshot, availability)
 
     for col, key in [
         ("country", "country"),
@@ -379,8 +390,9 @@ def gap(snapshot, params):
     }
 
 
-def trend(snapshot, params):
+def trend(snapshot, params, availability=None):
     df = snapshot.data
+    stock_index = daraz_stock_index(_availability_data(availability))
     price_column = (
         "product_price" if "product_price" in df else "effective_price"
     )
@@ -466,7 +478,13 @@ def trend(snapshot, params):
                     if pd.isna(r.get("effective_price", float("nan")))
                     else float(r.get("effective_price"))
                 ),
-                "outOfStock": stock_state(r.get("stock_status")) == "out_of_stock",
+                # Daraz stock from Availability (all colours); competitors
+                # from their own crawl.
+                "outOfStock": (
+                    daraz_stock(stock_index, r.get("country"), r.get("product_url"), r.get("memory"))
+                    if str(r.get("platform")).lower() == "daraz"
+                    else stock_state(r.get("stock_status"))
+                ) == "out_of_stock",
             }
         )
 
