@@ -59,7 +59,7 @@ def test_brand_filter_options_are_canonical_individual_entities():
 
     brands = filters(data)["options"]["brands"]
 
-    assert brands == ["Apple", "HONOR", "OPPO", "Samsung", "vivo", "XIAOMI"]
+    assert brands == ["Apple", "HONOR", "OPPO", "Samsung", "vivo", "Xiaomi"]
     assert "Apple; Samsung; Xiaomi" not in brands
 
 
@@ -88,12 +88,12 @@ def test_blank_brand_is_enriched_from_nubia_content_for_filters_and_ratings():
     frame["title"] = "nubia launches three new 5G smartphones in Pakistan"
     frame["content"] = "ZTE nubia expands its smartphone lineup."
 
-    assert "Nubia" in filters(frame)["options"]["brands"]
-    result = dashboard(frame, {"brand": ["Nubia"], "limit": 40})
+    assert "nubia" in filters(frame)["options"]["brands"]
+    result = dashboard(frame, {"brand": ["nubia"], "limit": 40})
     assert result["meta"]["filteredCount"] == 1
     ratings = brand_ratings(
         frame,
         {"period_days": 7, "country": "BD", "date_to": "2026-10-16", "top_n": 6},
     )
-    assert ratings["leaders"][0]["brand"] == "Nubia"
+    assert ratings["leaders"][0]["brand"] == "nubia"
     assert ratings["leaders"][0]["earnedMentions"] == 1

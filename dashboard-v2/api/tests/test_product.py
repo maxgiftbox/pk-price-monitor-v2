@@ -79,8 +79,8 @@ def test_bundled_phase_one_dataset_is_the_default(monkeypatch):
     assert snapshot.stale is False
     assert len(snapshot.data) == 279
     assert set(snapshot.data["brand"]) == {
-        "Apple", "HONOR", "Infinix", "Itel", "Oppo", "realme", "Samsung",
-        "Tecno", "Vivo", "Xiaomi",
+        "Apple", "HONOR", "Infinix", "itel", "OPPO", "realme", "Samsung",
+        "TECNO", "vivo", "Xiaomi",
     }
     assert snapshot.data["sku_id"].is_unique
     smart_20 = snapshot.data[snapshot.data["model"] == "Infinix Smart 20"]

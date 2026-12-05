@@ -14,6 +14,7 @@ import pandas as pd
 from google.oauth2.service_account import Credentials
 
 from src.data_sources.google_sheets import DataSourceUnavailable, Snapshot
+from src.domain.brands import canonical_brand
 
 
 SCOPES = [
@@ -53,6 +54,7 @@ class AvailabilityRepository:
         if rows.empty or not required.issubset(rows.columns):
             raise DataSourceUnavailable("Availability snapshot is missing or incomplete")
         rows["availability_status"] = rows["availability_status"].astype(str).str.strip().str.lower()
+        rows["brand_name"] = rows["brand_name"].map(canonical_brand)
         rows["crawled_at"] = pd.to_datetime(rows["crawled_at"], errors="coerce", utc=True)
         return Snapshot(rows, datetime.now(timezone.utc), stale=False)
 

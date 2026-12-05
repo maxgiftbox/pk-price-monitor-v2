@@ -12,6 +12,9 @@ type Group = "video" | "feed";
 
 const COLORS: Record<string, string> = { vivo: "#415fe0", TECNO: "#06a6c4", OPPO: "#16a34a", Xiaomi: "#f97316", itel: "#e11d48", Infinix: "#a16207", realme: "#d4a106", Samsung: "#64748b", HONOR: "#c026d3", nubia: "#0f766e" };
 const BRANDS = Object.keys(COLORS);
+// Operators appear in social posts but are not phone brands; keep them apart in the brand filter.
+const OPERATORS = new Set(["jazz", "zong", "telenor", "ufone", "grameenphone", "banglalink", "robi", "airtel", "teletalk"]);
+const isOperator = (name: string) => OPERATORS.has(name.toLowerCase());
 const CAT_NAME: Record<string, string> = { P: "Product", F: "Feature", C: "Campaign", M: "Market" };
 const CAT_COLOR: Record<string, string> = { Product: "#6d28d9", Feature: "#0e7490", Campaign: "#c2410c", Market: "#475569" };
 const ANGLES = ["Launch", "Promo", "Product / Lifestyle", "Sports / Events", "KOL / Review", "News / Industry"];
@@ -311,7 +314,15 @@ function FeedModule({ rows, end, first, state, setState, onOpen }: { rows: Socia
     </div>
     <div className="sv-feedbar">
       <label className="sv-search">Search<input value={state.q} placeholder="Title, account or topic" onChange={(e) => set({ q: e.target.value })} /></label>
-      {select("Brand", state.brand, uniq((r) => r.b), "brand", "All brands")}
+      {(() => {
+        const names = uniq((r) => r.b);
+        const operators = names.filter(isOperator);
+        return <label>Brand<select value={state.brand} onChange={(e) => set({ brand: e.target.value })}>
+          <option value="">All brands</option>
+          {names.filter((name) => !isOperator(name)).map((name) => <option key={name} value={name}>{name}</option>)}
+          {operators.length > 0 && <optgroup label="Mobile operators">{operators.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>}
+        </select></label>;
+      })()}
       {select("Platform", state.platform, uniq((r) => [r.p]), "platform", "All platforms")}
       {select("Source", state.source, uniq((r) => [r.m]), "source", "All sources", (v) => (v === "watchlist" ? "Watchlist" : "Trend discovery"))}
       {select("Account type", state.accountType, uniq((r) => [r.at]), "accountType", "All account types")}

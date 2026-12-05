@@ -8,6 +8,8 @@ from typing import Any
 
 import pandas as pd
 
+from src.domain.brands import canonical_brand
+
 PRICE_COLUMNS = ["original_price", "product_price", "voucher_amount", "effective_price"]
 COMPETITORS = {"priceoye", "pickaboo"}
 
@@ -73,6 +75,7 @@ def prepare_price_daily_df(raw: pd.DataFrame) -> pd.DataFrame:
         if col not in df:
             df[col] = ""
         df[col] = df[col].fillna("").astype(str).str.strip()
+    df["brand"] = df["brand"].map(canonical_brand)
     df["memory"] = df["memory"].apply(normalize_memory)
     df["crawl_date"] = pd.to_datetime(df.get("crawl_date"), errors="coerce").dt.date
     date_text = df["crawl_date"].astype(str)
@@ -91,6 +94,7 @@ def enrich_with_sku_master(df: pd.DataFrame, master: pd.DataFrame) -> pd.DataFra
         for col in ["platform", "country", "brand", "model", "memory", "product_url", "standard_model", "standard_memory"]:
             if col not in right: right[col] = ""
             right[col] = right[col].fillna("").astype(str).str.strip()
+        right["brand"] = right["brand"].map(canonical_brand)
         right["memory"] = right["memory"].apply(normalize_memory)
         keys = ["platform", "country", "brand", "model", "memory"]
         for frame in (out, right):

@@ -11,24 +11,18 @@ from typing import Any
 
 import pandas as pd
 
+from src.domain.brands import canonical_brand, is_operator
 from src.services.social_intelligence import _record_brands
 
 # Meta interface text that the Facebook crawler sometimes captures instead of a post.
 JUNK_TITLE = re.compile(r"^(Accounts with a verified badge|By using Meta AI)")
 
-CANONICAL = {
-    "oppo": "OPPO", "vivo": "vivo", "xiaomi": "Xiaomi", "redmi": "Xiaomi", "poco": "Xiaomi",
-    "tecno": "TECNO", "infinix": "Infinix", "realme": "realme", "samsung": "Samsung", "itel": "itel",
-    "honor": "HONOR", "apple": "Apple", "huawei": "Huawei", "nubia": "nubia", "oneplus": "OnePlus",
-    "motorola": "Motorola",
-}
 # Used to correct brand-account posts whose brand cell names a different brand than the text.
 BRAND_TEXT = {
     "vivo": r"\bvivo\b", "TECNO": r"\btecno\b|camon|spark go|pova", "OPPO": r"\boppo\b|find ?x10|reno",
     "Xiaomi": r"xiaomi|redmi|poco", "itel": r"\bitel\b", "Infinix": r"infinix", "realme": r"realme",
     "Samsung": r"samsung|galaxy", "HONOR": r"\bhonor\b", "nubia": r"nubia",
 }
-TELECOM = {"Jazz", "Zong", "Telenor", "Ufone", "Airtel", "Banglalink", "Grameenphone", "Robi"}
 
 FEATURES = [
     (r"\b(\d{2,3})\s?mp\b", "{}MP camera"), (r"\b(\d{4,5})\s?mah\b", "{}mAh battery"),
@@ -75,7 +69,7 @@ def _text(row: dict[str, Any]) -> str:
 
 
 def brands(row: dict[str, Any]) -> list[str]:
-    found = list(dict.fromkeys(CANONICAL.get(item.casefold(), item) for item in _record_brands(row)))
+    found = list(dict.fromkeys(canonical_brand(item) for item in _record_brands(row)))
     if row["account_type"] != "Brand":
         return found
     text = _text(row).lower()
@@ -172,7 +166,7 @@ def promo(row: dict[str, Any], row_brands: list[str]) -> dict[str, Any] | None:
             match = re.search(r"(?:rs\.?|pkr|bdt|tk\.?|৳)\s?[\d,]{3,}[\d,/-]*", _text(row).lower())
             found["val"] = [match.group(0)] if match else []
     strong = set(found["mech"]) & {"Discount", "Cashback", "Free gift / bundle"}
-    keep = (bool(found["val"]) or bool(strong)) if is_brand else (bool(found["val"]) and any(b not in TELECOM for b in row_brands))
+    keep = (bool(found["val"]) or bool(strong)) if is_brand else (bool(found["val"]) and any(not is_operator(b) for b in row_brands))
     return found if keep else None
 
 

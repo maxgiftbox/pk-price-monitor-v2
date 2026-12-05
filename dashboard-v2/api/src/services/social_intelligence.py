@@ -8,6 +8,8 @@ from typing import Any
 
 import pandas as pd
 
+from src.domain.brands import canonical_brand, is_operator
+
 
 KEYWORD_STOPWORDS = {
     "about", "after", "again", "also", "among", "and", "are", "been", "being", "brand",
@@ -32,17 +34,19 @@ PHRASE_RULES = {
     "gaming": r"\b(?:gaming|free fire|game)\w*\b",
 }
 
+# Words that name a brand or operator in a brand cell or in post text, mapped to the
+# shared spelling in src.domain.brands.
 BRAND_ALIASES = {
-    "apple": "Apple", "honor": "HONOR", "infinix": "Infinix", "itel": "Itel",
-    "nubia": "Nubia", "oppo": "OPPO", "realme": "realme", "redmi": "XIAOMI",
-    "samsung": "Samsung", "tecno": "TECNO", "vivo": "vivo", "xiaomi": "XIAOMI",
-    "huawei": "Huawei", "motorola": "Motorola", "nokia": "Nokia", "oneplus": "OnePlus",
-    "google": "Google", "banglalink": "Banglalink", "grameenphone": "Grameenphone",
-    "jazz": "Jazz", "zong": "Zong", "telenor": "Telenor", "ufone": "Ufone",
-    "robi": "Robi", "airtel": "Airtel",
+    key: canonical_brand(key)
+    for key in (
+        "apple", "honor", "infinix", "itel", "nubia", "oppo", "realme", "redmi", "poco",
+        "samsung", "tecno", "vivo", "xiaomi", "huawei", "motorola", "nokia", "oneplus",
+        "google", "banglalink", "grameenphone", "jazz", "zong", "telenor", "ufone",
+        "robi", "airtel", "teletalk",
+    )
 }
 BRAND_TEXT_PATTERNS = [
-    (re.compile(r"\b(?:zte\s+)?nubia\b", re.IGNORECASE), "Nubia"),
+    (re.compile(r"\b(?:zte\s+)?nubia\b", re.IGNORECASE), canonical_brand("nubia")),
     *[
         (re.compile(rf"\b{re.escape(alias)}\b", re.IGNORECASE), canonical)
         for alias, canonical in BRAND_ALIASES.items()
@@ -173,6 +177,8 @@ def _rating_day(frame: pd.DataFrame, day: pd.Timestamp, window_days: int) -> lis
     exploded: list[dict[str, Any]] = []
     for row in window.to_dict("records"):
         for brand in _record_brands(row):
+            if is_operator(brand):
+                continue  # operators are tracked as market news, not ranked against phone brands
             exploded.append({**row, "rating_brand": brand})
     if not exploded:
         return []
@@ -269,7 +275,9 @@ def filters(data: pd.DataFrame) -> dict[str, Any]:
     dates = data["published_at"].dropna()
     return {"options": {
         "countries": _values(data, "country"), "platforms": _values(data, "platform"),
-        "monitorTypes": _values(data, "monitor_type"), "brands": _brand_values(data),
+        "monitorTypes": _values(data, "monitor_type"),
+        "brands": [name for name in _brand_values(data) if not is_operator(name)],
+        "operators": [name for name in _brand_values(data) if is_operator(name)],
         "accountTypes": _values(data, "account_type"), "mediaTypes": _values(data, "media_type"),
         "dateRange": {"min": dates.min().date().isoformat() if not dates.empty else None, "max": dates.max().date().isoformat() if not dates.empty else None},
     }}
