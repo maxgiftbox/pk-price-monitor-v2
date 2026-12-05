@@ -16,13 +16,15 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  Legend
+  Legend,
+  ReferenceLine
 } from "recharts";
 
 import {
   api
 } from "../../../lib/api";
-import type { TrendResponse } from "../../../types/pricing";
+import type { TrendResponse, TrendRow } from "../../../types/pricing";
+import { buildPriceIndex, productKey } from "./priceIndex";
 
 
 
@@ -585,79 +587,54 @@ const [dateTo,setDateTo] =
    */
 
 
+  // Several products in view: plotting one raw price per platform and day
+  // would show whichever product came last. Show the comparable price
+  // index instead; raw prices only when exactly one product is selected.
+  const productCount = useMemo(
+    ()=>new Set(filteredRows.map((row:TrendRow)=>productKey(row))).size,
+    [filteredRows]
+  );
+  const indexMode = productCount > 1;
+
+  const competitorPlatforms = useMemo(
+    ()=>availablePlatforms.filter((p:any)=>p!=="daraz"),
+    [availablePlatforms]
+  );
+
   const chartData = useMemo(()=>{
 
+    if(indexMode){
+      return buildPriceIndex(
+        filteredRows,
+        competitorPlatforms.filter((p:any)=>selectedPlatforms.includes(p))
+      );
+    }
 
     const result:any={};
 
-
-
     filteredRows.forEach((row:any)=>{
-
-
-      if(
-        !selectedPlatforms.includes(
-          row.platform
-        )
-      ){
-
+      if(!selectedPlatforms.includes(row.platform)){
         return;
-
       }
-
-
-
-
-      if(
-        !result[row.date]
-      ){
-
-
-        result[row.date]={
-
-          date:row.date
-
-        };
-
-
+      if(!result[row.date]){
+        result[row.date]={ date:row.date };
       }
-
-
-
-
-      result[row.date][row.platform]
-        =
-        row.price;
-
-
-
+      result[row.date][row.platform]=row.price;
     });
 
-
-
-
-
     return Object.values(result)
-      .sort(
-        (a:any,b:any)=>
-        a.date.localeCompare(
-          b.date
-        )
-      );
-
-
+      .sort((a:any,b:any)=>a.date.localeCompare(b.date));
 
   },[
     filteredRows,
-    selectedPlatforms
+    selectedPlatforms,
+    indexMode,
+    competitorPlatforms
   ]);
 
+  const currency = country === "bd" ? "BDT" : country === "np" ? "NPR" : "PKR";
 
-
-
-
-
-
+  const linePlatforms = indexMode ? competitorPlatforms : availablePlatforms;
 
   if(trend.isLoading){
 
@@ -1199,6 +1176,14 @@ active
 
 
 
+{indexMode && (
+<p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+{productCount} products in view, so the chart shows the Daraz price index: the average of Daraz ÷ competitor price
+across products that are in stock and priced on both sides that day (after vouchers; gaps above 15% left out as likely mismatches). 100 = same price;
+104 = Daraz 4% dearer. Pick one SKU and memory to see actual prices.
+</p>
+)}
+
 <div
 
 className="
@@ -1258,123 +1243,66 @@ month:"short"
 
 
 <YAxis
-
+domain={indexMode
+? [(min:number)=>Math.floor(Math.min(min, 98)), (max:number)=>Math.ceil(Math.max(max, 102))]
+: [0,"auto"]}
 tickFormatter={(value)=>{
-
-
-if(
-value>=1000
-){
-
-return `${Math.round(
-value/1000
-)}K`;
-
+if(indexMode){
+return `${value}`;
 }
-
-
+if(value>=1000){
+return `${Math.round(value/1000)}K`;
+}
 return value;
-
-
 }}
-
 />
-
-
-
-
-
-
 
 <Tooltip
-
-
-formatter={
-(value:any,name:any)=>[
-
-`PKR ${Number(value).toLocaleString()}`,
-
-platformStyle[name]?.label || name
-
+formatter={(value:any,name:any,item:any)=>indexMode
+? [
+`${Number(value).toFixed(1)} (${item?.payload?.[`${item?.dataKey}__n`] ?? 0} SKUs)`,
+name
 ]
-
-}
-
-
+: [
+`${currency} ${Number(value).toLocaleString()}`,
+name
+]}
 />
-
-
-
-
-
 
 <Legend
-
 verticalAlign="top"
-
 align="right"
-
 />
 
-
-
-
-
-
+{indexMode && (
+<ReferenceLine
+y={100}
+stroke="#94a3b8"
+strokeDasharray="4 4"
+label={{ value:"Parity", position:"insideTopLeft", fill:"#64748b", fontSize:11 }}
+/>
+)}
 
 {
-
-availablePlatforms.map((p:any)=>{
-
-
+linePlatforms.map((p:any)=>{
 const style =
 platformStyle[p] || {
-
 label:p,
-
 color:"#64748b",
-
 dash:"0"
-
 };
-
-
-
 return (
-
 <Line
-
 key={p}
-
 type="monotone"
-
 dataKey={p}
-
-stroke={
-style.color
-}
-
+name={indexMode ? `Daraz vs ${style.label}` : style.label}
+connectNulls
+stroke={style.color}
 strokeWidth={2}
-
-strokeDasharray={
-style.dash
-}
-
-dot={{
-
-r:4,
-
-strokeWidth:2
-
-}}
-
-activeDot={{
-
-r:6
-
-}}
-
-
+strokeDasharray={style.dash}
+dot={{ r:4, strokeWidth:2 }}
+activeDot={{ r:6 }}
 />
 
 )

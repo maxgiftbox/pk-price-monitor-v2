@@ -115,3 +115,55 @@ def test_dashboard_endpoint_combines_default_pricing_payloads():
     assert {row["date"] for row in payload["todayAction"]["rows"]} == {"2026-09-16"}
     assert payload["gap"]["pagination"]["pageSize"] == 50
     assert len({row["date"] for row in payload["trend"]["rows"]}) == 14
+
+
+def comparison_fixture(rows):
+    base = {"crawl_time": "09:00", "country": "PK", "brand": "vivo", "memory": "8/128", "original_price": "", "product_url": "u"}
+    return prepare_price_daily_df(pd.DataFrame([{**base, **row} for row in rows]))
+
+
+def test_gap_pct_is_measured_against_the_competitor_price():
+    result = calculate_gap_table(comparison_fixture([
+        {"crawl_date": "2026-12-05", "model": "Y500", "platform": "Daraz", "effective_price": "110000", "stock_status": "active"},
+        {"crawl_date": "2026-12-05", "model": "Y500", "platform": "PriceOye", "effective_price": "100000", "stock_status": "active"},
+    ]))
+    row = result.iloc[0]
+    assert row.gap_pct == pytest.approx(0.10)
+    assert row.comparison_status == "comparable" and row.alert == "Red"
+
+
+@pytest.mark.parametrize("daraz_stock, competitor_stock, expected", [
+    ("out_of_stock", "active", "daraz_out_of_stock"),
+    ("active", "Sold Out", "competitor_out_of_stock"),
+    ("active", "", "comparable"),
+])
+def test_out_of_stock_rows_get_no_alert(daraz_stock, competitor_stock, expected):
+    result = calculate_gap_table(comparison_fixture([
+        {"crawl_date": "2026-12-05", "model": "Y500", "platform": "Daraz", "effective_price": "105000", "stock_status": daraz_stock},
+        {"crawl_date": "2026-12-05", "model": "Y500", "platform": "PriceOye", "effective_price": "100000", "stock_status": competitor_stock},
+    ]))
+    row = result.iloc[0]
+    assert row.comparison_status == expected
+    assert (row.alert == "Red") if expected == "comparable" else row.alert is None
+
+
+def test_implausible_gap_is_held_for_review():
+    result = calculate_gap_table(comparison_fixture([
+        {"crawl_date": "2026-12-05", "model": "S26+", "platform": "Daraz", "effective_price": "444999", "stock_status": "active"},
+        {"crawl_date": "2026-12-05", "model": "S26+", "platform": "PriceOye", "effective_price": "367995", "stock_status": "active"},
+    ]))
+    assert result.iloc[0].comparison_status == "needs_review"
+    assert result.iloc[0].alert is None
+
+
+def test_competitor_price_from_up_to_two_days_earlier_is_used_and_dated():
+    result = calculate_gap_table(comparison_fixture([
+        {"crawl_date": "2026-12-03", "model": "Y05", "platform": "PriceOye", "effective_price": "40000", "stock_status": "active"},
+        {"crawl_date": "2026-12-05", "model": "Y05", "platform": "Daraz", "effective_price": "41000", "stock_status": "active"},
+        {"crawl_date": "2026-12-01", "model": "Y11", "platform": "PriceOye", "effective_price": "60000", "stock_status": "active"},
+        {"crawl_date": "2026-12-05", "model": "Y11", "platform": "Daraz", "effective_price": "61000", "stock_status": "active"},
+    ]))
+    y05 = result[result.model.eq("Y05")].iloc[0]
+    y11 = result[result.model.eq("Y11")].iloc[0]
+    assert y05.competitor_price == 40000 and str(y05.competitor_date) == "2026-12-03"
+    assert y11.comparison_status == "no_competitor" and pd.isna(y11.competitor_price)

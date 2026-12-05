@@ -23,6 +23,30 @@ const showPct = (v: number | null) =>
   v == null ? "—" : percent.format(v);
 
 
+// Why a row carries no alert. Rows without a status come from an older API.
+export const COMPARISON_LABELS: Record<string, { label: string; hint: string }> = {
+  daraz_out_of_stock: {
+    label: "Daraz OOS",
+    hint: "Out of stock on Daraz, so the gap is not counted.",
+  },
+  competitor_out_of_stock: {
+    label: "LC OOS",
+    hint: "Out of stock at the competitor, so the gap is not counted.",
+  },
+  no_competitor: {
+    label: "No match",
+    hint: "No competitor price on this day or the two days before.",
+  },
+  needs_review: {
+    label: "Check match",
+    hint: "Gap above 15%: usually a wrong SKU match (edition, official vs unofficial). Not counted until checked.",
+  },
+};
+
+export const GAP_PCT_HINT =
+  "Gap % = (Daraz price − competitor price) ÷ competitor price. Prices are after vouchers. Red ≥ 3%, Orange above 0%, Green at or below 0%. Only in-stock listings on both sides are compared.";
+
+
 
 export function GapTable({
   rows,
@@ -118,7 +142,20 @@ export function GapTable({
 
       c.accessor("competitorPrice", {
         header: "LC Price",
-        cell: (i) => showMoney(i.getValue()),
+        cell: (i) => {
+          const { competitorDate, date: rowDate } = i.row.original;
+          const older = competitorDate && rowDate && competitorDate !== rowDate;
+          return (
+            <span>
+              {showMoney(i.getValue())}
+              {older && (
+                <span className="block text-[10px] text-slate-400">
+                  as of {date(competitorDate)}
+                </span>
+              )}
+            </span>
+          );
+        },
       }),
 
 
@@ -129,7 +166,11 @@ export function GapTable({
 
 
       c.accessor("gapPct", {
-        header: "Gap %",
+        header: () => (
+          <span title={GAP_PCT_HINT} className="cursor-help underline decoration-dotted">
+            Gap %
+          </span>
+        ),
         cell: (i) => showPct(i.getValue()),
       }),
 
@@ -139,6 +180,7 @@ export function GapTable({
         cell: (i) => {
 
           const v = i.getValue();
+          const status = COMPARISON_LABELS[i.row.original.comparisonStatus ?? ""];
 
           return v ? (
             <span
@@ -153,6 +195,13 @@ export function GapTable({
               }
             >
               {v}
+            </span>
+          ) : status ? (
+            <span
+              title={status.hint}
+              className="cursor-help rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600"
+            >
+              {status.label}
             </span>
           ) : (
             "—"
