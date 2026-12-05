@@ -120,3 +120,21 @@ def test_one_post_detail_assets_cache_and_compression():
     finally:
         app.state.social_intelligence_repository = original
         app.state.content_cache.clear()
+
+
+def test_unchanged_feed_is_revalidated_not_downloaded_again():
+    snapshot = Snapshot(fixture(), datetime(2026, 11, 24, tzinfo=timezone.utc))
+    original = app.state.social_intelligence_repository
+    app.state.social_intelligence_repository = type("Repo", (), {"get": lambda self: snapshot})()
+    app.state.content_cache.clear()
+    try:
+        client = TestClient(app)
+        first = client.get("/api/social-intelligence/gtm")
+        etag = first.headers["etag"]
+        assert first.headers["cache-control"] == "no-cache"
+        again = client.get("/api/social-intelligence/gtm", headers={"If-None-Match": f"W/{etag}"})
+        assert again.status_code == 304 and again.content == b""
+        assert client.get("/api/social-intelligence/gtm", headers={"If-None-Match": '"other"'}).status_code == 200
+    finally:
+        app.state.social_intelligence_repository = original
+        app.state.content_cache.clear()

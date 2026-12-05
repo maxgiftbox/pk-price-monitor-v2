@@ -68,14 +68,25 @@ async function request<T>(
   params: URLSearchParams
 ): Promise<T> {
   const controller = new AbortController();
+  // The timeout covers the body too: on the free Render instance a large body
+  // can stall halfway, and without this the page would wait forever.
   const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  let response: Response;
 
   try {
-    response = await fetch(
+    const response = await fetch(
       `${apiBaseUrl}${path}?${params.toString()}`,
       { signal: controller.signal, credentials: "include", headers: pricingAuthHeaders() }
     );
+    if (!response.ok) {
+      throw new ApiError("Data is temporarily unavailable.", response.status);
+    }
+    const text = await response.text();
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      // A connection that closed early leaves cut-off JSON; ask again.
+      throw new ApiError("Data arrived incomplete.");
+    }
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new ApiError("Data request timed out.");
@@ -84,12 +95,6 @@ async function request<T>(
   } finally {
     window.clearTimeout(timeout);
   }
-
-  if (!response.ok) {
-    throw new ApiError("Data is temporarily unavailable.", response.status);
-  }
-
-  return response.json() as Promise<T>;
 }
 
 export const pricingAuthApi = {

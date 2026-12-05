@@ -762,12 +762,21 @@ def social_intelligence_brand_ratings(
 
 
 @app.get("/api/social-intelligence/gtm")
-def social_intelligence_gtm_rows():
+def social_intelligence_gtm_rows(request: Request = None):
     # ~1,700 posts / 850 KB: cache the encoded body so a hit skips building and encoding it.
     snapshot = app.state.social_intelligence_repository.get()
     key = ("social-intelligence-gtm", data_fingerprint(snapshot))
     body = app.state.content_cache.get_or_compute(key, lambda: _json_bytes(social_gtm_rows(snapshot.data)))
-    return _with_meta(body, _social_meta(snapshot))
+    # Let the browser revalidate instead of downloading ~180 KB again when the
+    # rows have not changed (the link from Render manages about 50 KB/s).
+    etag = f'"{key[1][:20]}-{int(snapshot.stale)}"'
+    headers = {"ETag": etag, "Cache-Control": "no-cache"}
+    sent = {tag.strip().removeprefix("W/") for tag in (request.headers.get("if-none-match", "") if request else "").split(",")}
+    if etag in sent:
+        return Response(status_code=304, headers=headers)
+    response = _with_meta(body, _social_meta(snapshot))
+    response.headers.update(headers)
+    return response
 
 
 @app.get("/api/social-intelligence/gtm/details")
