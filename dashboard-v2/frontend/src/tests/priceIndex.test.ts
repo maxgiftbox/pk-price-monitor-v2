@@ -13,8 +13,6 @@ describe("buildPriceIndex", () => {
       row("daraz", "Y05", 90), row("priceoye", "Y05", 100),
       // Daraz-only, high-priced product: must not move the index.
       row("daraz", "MacBook", 480000),
-      // Gap above 15%: treated as a wrong match, as in the gap table.
-      row("daraz", "S26+", 445), row("priceoye", "S26+", 368),
     ], ["priceoye"]);
     expect(points).toEqual([{ date: "2026-12-05", priceoye: 100, priceoye__n: 2 }]);
   });

@@ -121,16 +121,12 @@ IN_STOCK_PATTERN = re.compile(r"^(active|available|in[\s_-]*stock|add to cart|bu
 
 # Competitor prices older than this many days are not used for a comparison.
 COMPETITOR_LOOKBACK_DAYS = 2
-# Gaps this large almost always come from a wrong SKU match (official vs
-# unofficial stock, a different edition) rather than a real price difference.
-REVIEW_GAP_PCT = 0.15
 
 COMPARISON_STATUSES = (
     "comparable",
     "daraz_out_of_stock",
     "competitor_out_of_stock",
     "no_competitor",
-    "needs_review",
 )
 
 
@@ -215,15 +211,14 @@ def daraz_stock(index: dict[tuple[str, str, str], str], country: Any, url: Any, 
     return index.get((country, item, f"storage:{storage}"), "unknown")
 
 
-def comparison_status(daraz_stock: Any, competitor_stock: Any, competitor_price: Any, gap_pct: Any) -> str:
+def comparison_status(daraz_stock: Any, competitor_stock: Any, competitor_price: Any) -> str:
+    # Large gaps are kept: Daraz selling at MRP while the competitor discounts is a real gap.
     if daraz_stock == "out_of_stock":
         return "daraz_out_of_stock"
     if pd.isna(competitor_price):
         return "no_competitor"
     if competitor_stock == "out_of_stock":
         return "competitor_out_of_stock"
-    if not pd.isna(gap_pct) and abs(float(gap_pct)) > REVIEW_GAP_PCT:
-        return "needs_review"
     return "comparable"
 
 
@@ -305,8 +300,8 @@ def calculate_gap_table(df: pd.DataFrame, availability: pd.DataFrame | None = No
     gap["discount_pct"] = (1 - gap["daraz_price"] / gap["mrp"]).where(gap["mrp"].gt(0))
 
     gap["comparison_status"] = [
-        comparison_status(d, c, price, pct)
-        for d, c, price, pct in zip(gap["daraz_stock"], gap["competitor_stock"], gap["competitor_price"], gap["gap_pct"])
+        comparison_status(d, c, price)
+        for d, c, price in zip(gap["daraz_stock"], gap["competitor_stock"], gap["competitor_price"])
     ]
     gap["alert"] = [
         alert_level(pct) if status == "comparable" else None

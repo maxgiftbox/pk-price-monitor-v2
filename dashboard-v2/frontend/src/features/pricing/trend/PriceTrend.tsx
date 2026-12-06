@@ -1179,7 +1179,7 @@ active
 {indexMode && (
 <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
 {productCount} products in view, so the chart shows the Daraz price index: the average of Daraz ÷ competitor price
-across products that are in stock and priced on both sides that day (after vouchers; gaps above 15% left out as likely mismatches). 100 = same price;
+across products that are in stock and priced on both sides that day (after vouchers). 100 = same price;
 104 = Daraz 4% dearer. Pick one SKU and memory to see actual prices.
 </p>
 )}

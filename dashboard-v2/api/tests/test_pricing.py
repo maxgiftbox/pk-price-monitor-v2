@@ -190,13 +190,14 @@ def test_ram_versions_of_one_item_keep_their_own_stock():
     assert daraz_stock(index, "bd", url.format(333333), "12/512") == "unknown"
 
 
-def test_implausible_gap_is_held_for_review():
+def test_large_gap_is_compared_and_red():
+    # Daraz at MRP while the competitor discounts: a real gap above 15%, not a wrong match.
     result = calculate_gap_table(comparison_fixture([
         {"crawl_date": "2026-12-05", "model": "S26+", "platform": "Daraz", "effective_price": "444999", "stock_status": "active"},
         {"crawl_date": "2026-12-05", "model": "S26+", "platform": "PriceOye", "effective_price": "367995", "stock_status": "active"},
     ]))
-    assert result.iloc[0].comparison_status == "needs_review"
-    assert result.iloc[0].alert is None
+    assert result.iloc[0].comparison_status == "comparable"
+    assert result.iloc[0].alert == "Red"
 
 
 def test_competitor_price_from_up_to_two_days_earlier_is_used_and_dated():

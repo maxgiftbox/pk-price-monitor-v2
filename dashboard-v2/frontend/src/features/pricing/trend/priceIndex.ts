@@ -3,9 +3,6 @@ import type { TrendRow } from "../../../types/pricing";
 export const productKey = (row: TrendRow) =>
   [row.country, row.brand, row.sku, row.memory].join("|");
 
-// Same rule as the gap table: a gap above 15% is treated as a wrong SKU match.
-export const REVIEW_GAP_PCT = 0.15;
-
 export interface IndexPoint {
   date: string;
   [series: string]: string | number;
@@ -15,7 +12,7 @@ export interface IndexPoint {
  * Daraz price index per competitor and day.
  *
  * Only products priced on Daraz and on that competitor on the same day, with
- * neither listing out of stock and a gap of at most 15%, take part. The index is the average of
+ * neither listing out of stock, take part. The index is the average of
  * Daraz ÷ competitor across those products, × 100: 100 is parity and 104 means
  * Daraz is 4% dearer. Averaging ratios keeps a 500K iPhone from outweighing a
  * 30K phone and lets PKR and BDT products share one line.
@@ -47,7 +44,7 @@ export function buildPriceIndex(rows: TrendRow[], competitors: string[]): IndexP
         const ratios: number[] = [];
         daraz.forEach((price, key) => {
           const other = theirs.get(key);
-          if (other && Math.abs(price / other - 1) <= REVIEW_GAP_PCT) ratios.push(price / other);
+          if (other) ratios.push(price / other);
         });
         if (!ratios.length) continue;
         const mean = ratios.reduce((sum, value) => sum + value, 0) / ratios.length;
