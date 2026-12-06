@@ -37,10 +37,6 @@ export const COMPARISON_LABELS: Record<string, { label: string; hint: string }> 
     label: "No match",
     hint: "No competitor price on this day or the two days before.",
   },
-  needs_review: {
-    label: "Check match",
-    hint: "Gap above 15%: usually a wrong SKU match (edition, official vs unofficial). Not counted until checked.",
-  },
 };
 
 export const GAP_PCT_HINT =

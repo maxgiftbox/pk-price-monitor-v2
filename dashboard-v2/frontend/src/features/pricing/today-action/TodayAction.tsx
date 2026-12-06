@@ -523,10 +523,9 @@ const orangeRows = useMemo(
 
       <p className="mb-3 text-xs text-slate-500">
         In-stock listings on both sides, same SKU. Gap % = (Daraz − competitor) ÷ competitor, after vouchers.
-        {(held.needs_review || held.daraz_out_of_stock || held.competitor_out_of_stock) ? (
+        {(held.daraz_out_of_stock || held.competitor_out_of_stock) ? (
           <>
             {" "}Not listed:
-            {held.needs_review ? ` ${held.needs_review} with a gap above 15% to check;` : ""}
             {held.daraz_out_of_stock ? ` ${held.daraz_out_of_stock} out of stock on Daraz;` : ""}
             {held.competitor_out_of_stock ? ` ${held.competitor_out_of_stock} out of stock at the competitor;` : ""}
             {" "}see Price Gap Analysis below.
