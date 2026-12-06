@@ -44,7 +44,7 @@ export function PricingAccessGate({
 
   return <div className="pricing-gate-wrap">
     <section className="pricing-gate" aria-busy={status === "checking"}>
-      <div className="pricing-gate-icon" aria-hidden="true">{status === "checking" ? "…" : "🔒"}</div>
+      <div className="pricing-gate-icon" aria-hidden="true">{status === "checking" ? "…" : <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>}</div>
       <p className="pricing-gate-kicker">RESTRICTED ACCESS</p>
       <h1>{title}</h1>
       {status === "checking" ? <p>Checking access…</p> : <>
