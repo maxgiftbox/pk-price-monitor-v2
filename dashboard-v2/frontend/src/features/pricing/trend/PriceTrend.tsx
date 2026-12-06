@@ -102,21 +102,21 @@ const [dateTo,setDateTo] =
 
     daraz:{
       label:"Daraz",
-      color:"#1d1d1f",
+      color:"#ef7d3c",
       dash:"0"
     },
 
 
     priceoye:{
       label:"Priceoye",
-      color:"#5f7d9c",
+      color:"#3fa46a",
       dash:"6 4"
     },
 
 
     pickaboo:{
       label:"Pickaboo",
-      color:"#b07c4f",
+      color:"#2b7bd9",
       dash:"3 3"
     }
 

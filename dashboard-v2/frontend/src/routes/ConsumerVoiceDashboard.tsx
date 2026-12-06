@@ -5,7 +5,7 @@ import { Cell, Pie, PieChart, PolarAngleAxis, PolarGrid, Radar, RadarChart, Resp
 import { consumerVoiceApi } from "../lib/api";
 import type { ConsumerVoiceFilters } from "../types/consumerVoice";
 
-const COLORS = ["#b5574e", "#c9906f", "#c8b27e", "#8fa89a", "#5a8a6b"];
+const COLORS = ["#d9534f", "#e8875a", "#e0b34e", "#8cc59e", "#3fa46a"];
 const sentimentLabel = { all: "All", positive: "Positive", neutral: "Neutral", negative: "Negative" } as const;
 type FilterState = { venture: string; brand: string; productIds: string; dateFrom: string; dateTo: string };
 const emptyFilter = (): FilterState => ({ venture: "", brand: "", productIds: "", dateFrom: "", dateTo: "" });
@@ -146,7 +146,7 @@ export function ConsumerVoiceDashboard() {
         <div className="analytics-grid compact-analytics">
           <article className="panel radar-panel"><header><div><span>Experience dimensions</span><h3>Product, seller and logistics</h3></div><span className="panel-note">/ 5</span></header>
             <div className="dimension-scores">{overviewData?.dimensions?.map((item) => <div key={item.dimension}><span>{item.dimension}</span><strong>{item.score?.toFixed(2) ?? "—"}</strong></div>)}</div>
-            <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><RadarChart data={overviewData?.dimensions}><PolarGrid stroke="#e8e8ed" /><PolarAngleAxis dataKey="dimension" tick={{ fill: "#6e6e73", fontSize: 11 }} /><Radar dataKey="score" stroke="#1d1d1f" fill="#86868b" fillOpacity={0.24} strokeWidth={2} /><Tooltip /></RadarChart></ResponsiveContainer></div>
+            <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><RadarChart data={overviewData?.dimensions}><PolarGrid stroke="#e8e8ed" /><PolarAngleAxis dataKey="dimension" tick={{ fill: "#6e6e73", fontSize: 11 }} /><Radar dataKey="score" stroke="#2b7bd9" fill="#2b7bd9" fillOpacity={0.24} strokeWidth={2} /><Tooltip /></RadarChart></ResponsiveContainer></div>
           </article>
           <article className="panel star-panel"><header><div><span>Rating mix</span><h3>Star distribution</h3></div><span className="panel-note">{totalStars} rated</span></header>
             <div className="star-layout"><div className="donut"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={overviewData?.stars} dataKey="count" nameKey="rating" innerRadius={48} outerRadius={68} paddingAngle={2}>{overviewData?.stars?.map((entry, index) => <Cell key={entry.rating} fill={COLORS[index]} />)}</Pie><Tooltip formatter={(value, name) => [`${value} reviews`, `${name} star`]} /></PieChart></ResponsiveContainer><div><strong>{overviewData?.metrics?.averageRating?.toFixed(1) ?? "—"}</strong><span>average</span></div></div>

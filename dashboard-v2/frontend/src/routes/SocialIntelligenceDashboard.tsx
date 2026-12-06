@@ -10,13 +10,13 @@ import type { SocialGtmRow } from "../types/socialIntelligence";
 type Market = "PK" | "BD" | "All";
 type Group = "video" | "feed";
 
-const COLORS: Record<string, string> = { vivo: "#1d1d1f", TECNO: "#5f7d9c", OPPO: "#5a8a6b", Xiaomi: "#b07c4f", itel: "#a9605c", Infinix: "#8c7a5b", realme: "#b39a52", Samsung: "#86868b", HONOR: "#7a6a8f", nubia: "#4f7f7c" };
+const COLORS: Record<string, string> = { vivo: "#2b7bd9", TECNO: "#4fb3bf", OPPO: "#3fa46a", Xiaomi: "#e09a3e", itel: "#d9534f", Infinix: "#b98a4e", realme: "#d4b23f", Samsung: "#5b6bd6", HONOR: "#9b7fd1", nubia: "#3d9a8e" };
 const BRANDS = Object.keys(COLORS);
 // Operators appear in social posts but are not phone brands; keep them apart in the brand filter.
 const OPERATORS = new Set(["jazz", "zong", "telenor", "ufone", "grameenphone", "banglalink", "robi", "airtel", "teletalk"]);
 const isOperator = (name: string) => OPERATORS.has(name.toLowerCase());
 const CAT_NAME: Record<string, string> = { P: "Product", F: "Feature", C: "Campaign", M: "Market" };
-const CAT_COLOR: Record<string, string> = { Product: "#1d1d1f", Feature: "#5f7d9c", Campaign: "#b07c4f", Market: "#86868b" };
+const CAT_COLOR: Record<string, string> = { Product: "#2b7bd9", Feature: "#4fb3bf", Campaign: "#e09a3e", Market: "#86868b" };
 const ANGLES = ["Launch", "Promo", "Product / Lifestyle", "Sports / Events", "KOL / Review", "News / Industry"];
 const VIDEO = new Set(["TikTok", "YouTube"]);
 const FEED = new Set(["Facebook", "Instagram", "X"]);
@@ -265,7 +265,7 @@ function PromoModule({ rows, end, first, onOpen }: { rows: SocialGtmRow[]; end: 
   return <section className="sv-mod">
     <header><span className="sv-kicker">④ Promo tracker</span><h2>Price and bundle offers from brands</h2></header>
     <FilterBar market={market} period={period} markets={["PK", "BD", "All"]} periods={[7, 14, 28, 0]} onMarket={change(setMarket)} onPeriod={change(setPeriod)} range={`${shortDate(period ? addDays(end, -period + 1) : first)} – ${shortDate(end)}`} />
-    <div className="sv-sum"><div><small>Offers spotted</small><strong>{all.length}</strong></div><div><small>Brands promoting</small><strong>{new Set(all.map((o) => o.b)).size}</strong></div><div><small>Price cuts / cashback</small><strong style={{ color: "#1d1d1f" }}>{counts.price ?? 0}</strong></div><div><small>Gifts &amp; bundles</small><strong style={{ color: "#1d1d1f" }}>{counts.gift ?? 0}</strong></div></div>
+    <div className="sv-sum"><div><small>Offers spotted</small><strong>{all.length}</strong></div><div><small>Brands promoting</small><strong>{new Set(all.map((o) => o.b)).size}</strong></div><div><small>Price cuts / cashback</small><strong style={{ color: "#ef7d3c" }}>{counts.price ?? 0}</strong></div><div><small>Gifts &amp; bundles</small><strong style={{ color: "#ef7d3c" }}>{counts.gift ?? 0}</strong></div></div>
     <div className="sv-chips">{[["All", "All"] as [string, string], ...KINDS.filter(([k]) => counts[k])].map(([k, label]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{label}{k !== "All" && ` · ${counts[k]}`}</button>)}</div>
     <div className="sv-pgrid">{list.length ? list.map((o) => { const vals = o.val.map(titleCase); const via = [...o.src].filter((s) => s !== "Brand"); return <article key={o.key} className={`sv-pc k-${o.kind}`} role="button" tabIndex={0} onClick={() => onOpen(o.id, o.ids)} onKeyDown={(e) => { if (e.key === "Enter") onOpen(o.id, o.ids); }}>
       <div className="sv-pc-top"><span className="sv-pc-br"><Dot brand={o.b} />{o.b}<small>{o.model.join(", ") || "Range-wide"}{market === "All" ? ` · ${o.c}` : ""}</small></span><span className={`sv-chip ${o.kind === "price" ? "daraz" : o.kind === "gift" ? "ac" : ""}`}>{KIND_NAME[o.kind]}</span></div>
