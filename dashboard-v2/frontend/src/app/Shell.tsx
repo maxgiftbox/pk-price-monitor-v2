@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useIsFetching } from '@tanstack/react-query';
 
@@ -55,6 +55,6 @@ export function Shell() {
         <ConnectionStatus />
       </div>
     </header>
-    <main className="main-content"><Outlet /></main>
+    <main className="main-content"><Suspense fallback={<div className="page-loading" role="status">Loading page…</div>}><Outlet /></Suspense></main>
   </div>;
 }
