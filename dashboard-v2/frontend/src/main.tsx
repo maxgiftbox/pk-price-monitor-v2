@@ -4,17 +4,20 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
 
 import { Shell } from './app/Shell';
-import { GapPage } from './routes/GapPage';
-import { PricingDashboard } from './routes/PricingDashboard';
-import { ConsumerVoiceDashboard } from './routes/ConsumerVoiceDashboard';
-import { ProductIntelligencePage } from './routes/ProductIntelligencePage';
-import { SocialIntelligenceDashboard } from './routes/SocialIntelligenceDashboard';
 import { PricingAccessGate } from './routes/PricingAccessGate';
-import { AvailabilityDashboard } from './routes/AvailabilityDashboard';
-import { WeeklyBriefDashboard } from './routes/WeeklyBriefDashboard';
 import { retryDelayMs, shouldRetryQuery } from './lib/api';
+import { lazyPage } from './lib/lazyPage';
 
 import './styles.css';
+
+// Each page is downloaded when it is first opened (see lazyPage).
+const GapPage = lazyPage(() => import('./routes/GapPage'), 'GapPage');
+const PricingDashboard = lazyPage(() => import('./routes/PricingDashboard'), 'PricingDashboard');
+const ConsumerVoiceDashboard = lazyPage(() => import('./routes/ConsumerVoiceDashboard'), 'ConsumerVoiceDashboard');
+const ProductIntelligencePage = lazyPage(() => import('./routes/ProductIntelligencePage'), 'ProductIntelligencePage');
+const SocialIntelligenceDashboard = lazyPage(() => import('./routes/SocialIntelligenceDashboard'), 'SocialIntelligenceDashboard');
+const AvailabilityDashboard = lazyPage(() => import('./routes/AvailabilityDashboard'), 'AvailabilityDashboard');
+const WeeklyBriefDashboard = lazyPage(() => import('./routes/WeeklyBriefDashboard'), 'WeeklyBriefDashboard');
 
 const queryClient = new QueryClient({
   defaultOptions: {
