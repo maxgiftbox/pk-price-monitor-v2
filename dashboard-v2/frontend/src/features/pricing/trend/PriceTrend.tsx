@@ -102,21 +102,21 @@ const [dateTo,setDateTo] =
 
     daraz:{
       label:"Daraz",
-      color:"#2563eb",
+      color:"#1d1d1f",
       dash:"0"
     },
 
 
     priceoye:{
       label:"Priceoye",
-      color:"#16a34a",
+      color:"#5f7d9c",
       dash:"6 4"
     },
 
 
     pickaboo:{
       label:"Pickaboo",
-      color:"#f97316",
+      color:"#b07c4f",
       dash:"3 3"
     }
 
@@ -1091,7 +1091,7 @@ platformStyle[p] || {
 
 label:p,
 
-color:"#64748b"
+color:"#6e6e73"
 
 };
 
@@ -1277,9 +1277,9 @@ align="right"
 {indexMode && (
 <ReferenceLine
 y={100}
-stroke="#94a3b8"
+stroke="#aeaeb2"
 strokeDasharray="4 4"
-label={{ value:"Parity", position:"insideTopLeft", fill:"#64748b", fontSize:11 }}
+label={{ value:"Parity", position:"insideTopLeft", fill:"#6e6e73", fontSize:11 }}
 />
 )}
 
@@ -1288,7 +1288,7 @@ linePlatforms.map((p:any)=>{
 const style =
 platformStyle[p] || {
 label:p,
-color:"#64748b",
+color:"#6e6e73",
 dash:"0"
 };
 return (

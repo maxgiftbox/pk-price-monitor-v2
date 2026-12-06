@@ -622,7 +622,7 @@ const orangeRows = useMemo(
               text-slate-900
             ">
 
-              🔴 Red SKU
+              <span className="status-dot status-dot-red" aria-hidden="true" /> Red SKU
 
             </h2>
 
@@ -1014,7 +1014,7 @@ const orangeRows = useMemo(
             ">
 
 
-              🟠 Orange SKU
+              <span className="status-dot status-dot-orange" aria-hidden="true" /> Orange SKU
 
 
             </h2>
