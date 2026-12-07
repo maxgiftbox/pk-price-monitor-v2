@@ -19,7 +19,7 @@ class ConsumerVoiceRepository(GoogleSheetsRepository):
     def __init__(
         self,
         path: Path | None = None,
-        ttl_seconds: int = 21_600,
+        ttl_seconds: int = 900,
         initial_load_timeout_seconds: int = 12,
     ):
         super().__init__(ttl_seconds, initial_load_timeout_seconds)

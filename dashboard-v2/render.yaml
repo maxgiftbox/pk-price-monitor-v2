@@ -18,7 +18,7 @@ services:
       - key: CONSUMER_VOICE_WORKSHEET
         value: Consumer_voice_dump
       - key: CONSUMER_VOICE_CACHE_TTL_SECONDS
-        value: 21600
+        value: 900
       - key: CONSUMER_VOICE_INITIAL_LOAD_TIMEOUT_SECONDS
         value: 12
       - key: PRODUCT_FEATURES_GOOGLE_SHEET_ID

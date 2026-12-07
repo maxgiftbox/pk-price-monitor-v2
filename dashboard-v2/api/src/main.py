@@ -241,7 +241,7 @@ app.state.repository = GoogleSheetsRepository(
 )
 app.state.access_analytics_writer = AccessAnalyticsWriter()
 app.state.consumer_voice_repository = ConsumerVoiceRepository(
-    ttl_seconds=int(os.getenv("CONSUMER_VOICE_CACHE_TTL_SECONDS", "21600")),
+    ttl_seconds=int(os.getenv("CONSUMER_VOICE_CACHE_TTL_SECONDS", "900")),
     initial_load_timeout_seconds=int(
         os.getenv("CONSUMER_VOICE_INITIAL_LOAD_TIMEOUT_SECONDS", "12")
     ),
@@ -269,6 +269,14 @@ app.state.response_cache = ResponseCache(
 app.state.content_cache = ResponseCache(
     ttl_seconds=int(os.getenv("CONTENT_CACHE_TTL_SECONDS", str(24 * 3600))),
     max_entries=int(os.getenv("CONTENT_CACHE_MAX_ENTRIES", "64")),
+)
+# Consumer Voice responses, keyed on data_fingerprint(): the sheet is re-read every
+# 15 minutes, but an unchanged sheet must not throw away the computed responses.
+# Kept apart from content_cache so the many filter combinations cannot evict the
+# heavy Social bodies.
+app.state.consumer_voice_cache = ResponseCache(
+    ttl_seconds=int(os.getenv("CONTENT_CACHE_TTL_SECONDS", str(24 * 3600))),
+    max_entries=int(os.getenv("CONSUMER_VOICE_RESPONSE_CACHE_MAX_ENTRIES", "96")),
 )
 
 WARM_REPOSITORIES = (
@@ -386,10 +394,18 @@ def data_fingerprint(snapshot) -> str:
         if known is not None and known[0] is frame:
             return known[1]
     try:
-        digest = hashlib.sha1(pd.util.hash_pandas_object(frame, index=False).values.tobytes())
+        try:
+            hashed = pd.util.hash_pandas_object(frame, index=False)
+        except TypeError:
+            # List cells (e.g. Consumer Voice tags) cannot be hashed: hash their text.
+            text = frame.copy()
+            for column in text.columns[text.dtypes == object]:
+                text[column] = text[column].map(repr)
+            hashed = pd.util.hash_pandas_object(text, index=False)
+        digest = hashlib.sha1(hashed.values.tobytes())
         digest.update(",".join(map(str, frame.columns)).encode())
         fingerprint = digest.hexdigest()
-    except Exception:  # unhashable cells: fall back to the load time
+    except Exception:  # still unhashable: fall back to the load time
         fingerprint = f"{snapshot.generated_at.isoformat()}|{snapshot.stale}"
     with _FINGERPRINT_LOCK:
         # Keep a reference to the frame so its id cannot be reused by another frame.
@@ -646,14 +662,11 @@ def pricing_dashboard():
 @app.get("/api/consumer-voice/filters")
 def consumer_voice_filter_options():
     snapshot = app.state.consumer_voice_repository.get()
-    key = _cache_key("consumer-voice-filters", snapshot)
-    return app.state.response_cache.get_or_compute(
-        key,
-        lambda: {
-            **consumer_voice_filters(snapshot.data),
-            "meta": _consumer_voice_meta(snapshot),
-        },
+    key = ("consumer-voice-filters", data_fingerprint(snapshot))
+    payload = app.state.consumer_voice_cache.get_or_compute(
+        key, lambda: consumer_voice_filters(snapshot.data)
     )
+    return _with_consumer_voice_meta(payload, snapshot)
 
 
 def _consumer_voice_meta(snapshot):
@@ -689,20 +702,19 @@ def consumer_voice_dashboard_data(
             "section": section,
             "limit": limit,
     }
-    key = _cache_key(
-        "consumer-voice-dashboard", snapshot, _values(venture), _values(brand),
+    key = (
+        "consumer-voice-dashboard", data_fingerprint(snapshot), _values(venture), _values(brand),
         _values(productId), sentiment, sort, dateFrom, dateTo, section, limit,
     )
-    return app.state.response_cache.get_or_compute(
-        key,
-        lambda: _consumer_voice_payload(snapshot, params),
+    payload = app.state.consumer_voice_cache.get_or_compute(
+        key, lambda: consumer_voice_dashboard(snapshot.data, params)
     )
+    return _with_consumer_voice_meta(payload, snapshot)
 
 
-def _consumer_voice_payload(snapshot, params):
-    payload = consumer_voice_dashboard(snapshot.data, params)
-    payload.setdefault("meta", {}).update(_consumer_voice_meta(snapshot))
-    return payload
+def _with_consumer_voice_meta(payload, snapshot):
+    """Add this request's cache meta without touching the cached payload."""
+    return {**payload, "meta": {**payload.get("meta", {}), **_consumer_voice_meta(snapshot)}}
 
 
 def _social_meta(snapshot):
@@ -840,7 +852,7 @@ def product_comparison(
         prices = None
     key = (
         *_cache_key("product-compare", snapshot, _values(skuId)),
-        reviews.generated_at.isoformat(),
+        data_fingerprint(reviews),
         prices.generated_at.isoformat() if prices is not None else "",
     )
 
