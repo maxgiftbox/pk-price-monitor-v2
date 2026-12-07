@@ -20,7 +20,7 @@ def test_startup_warming_starts_every_source_without_blocking_and_survives_failu
     ]
     fakes = {name: FakeRepository(fail=name == "product_repository") for name in names}
     for name, fake in fakes.items():
-        monkeypatch.setattr(app.state, name, fake, raising=False)
+        monkeypatch.setitem(app.state._state, name, fake)
 
     started = warm_data_sources()
 

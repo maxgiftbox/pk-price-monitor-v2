@@ -35,7 +35,7 @@ def test_brand_ratings_rank_and_rebalance_missing_views():
 
 def test_social_ratings_endpoint(monkeypatch):
     snapshot = Snapshot(fixture(), datetime(2026, 10, 18, tzinfo=timezone.utc))
-    monkeypatch.setattr(app.state, "social_intelligence_repository", type("Repo", (), {"get": lambda self: snapshot})())
+    monkeypatch.setitem(app.state._state, "social_intelligence_repository", type("Repo", (), {"get": lambda self: snapshot})())
     app.state.response_cache.clear()
     response = TestClient(app).get("/api/social-intelligence/ratings", params={"country": "BD", "periodDays": 7, "dateTo": "2026-10-17"})
     assert response.status_code == 200

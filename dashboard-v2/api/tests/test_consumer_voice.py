@@ -66,8 +66,8 @@ def test_action_queue_honors_explicit_date_filter_for_older_reviews():
 
 def test_consumer_voice_endpoints(monkeypatch):
     snapshot = Snapshot(fixture(), datetime(2026, 9, 25, tzinfo=timezone.utc))
-    monkeypatch.setattr(app.state, "consumer_voice_repository", type("Repo", (), {"get": lambda self: snapshot})())
-    app.state.response_cache.clear()
+    monkeypatch.setitem(app.state._state, "consumer_voice_repository", type("Repo", (), {"get": lambda self: snapshot})())
+    app.state.consumer_voice_cache.clear()
     client = TestClient(app)
     assert client.get("/api/consumer-voice/filters").status_code == 200
     response = client.get("/api/consumer-voice/dashboard", params={"venture": "PK"})
@@ -75,6 +75,50 @@ def test_consumer_voice_endpoints(monkeypatch):
     assert response.json()["metrics"]["reviewCount"] == 2
     assert response.json()["meta"]["dataAsOf"] == "2026-09-03"
     assert response.json()["meta"]["stale"] is False
+
+
+def test_consumer_voice_responses_survive_a_reload_of_unchanged_rows(monkeypatch):
+    import src.main as main
+
+    data = fixture()
+    first = Snapshot(data, datetime(2026, 9, 25, tzinfo=timezone.utc))
+    # A 15-minute reload of the same sheet: new load time and a new frame, same rows.
+    reloaded = Snapshot(data.copy(), datetime(2026, 9, 25, 0, 15, tzinfo=timezone.utc), stale=True)
+    changed = Snapshot(data.iloc[:-1].copy(), datetime(2026, 9, 25, 0, 30, tzinfo=timezone.utc))
+    current = {"snapshot": first}
+    monkeypatch.setitem(app.state._state, "consumer_voice_repository", type("Repo", (), {"get": lambda self: current["snapshot"]})())
+    calls = []
+    real_dashboard = main.consumer_voice_dashboard
+    monkeypatch.setattr(main, "consumer_voice_dashboard", lambda *args: calls.append(1) or real_dashboard(*args))
+    app.state.consumer_voice_cache.clear()
+    client = TestClient(app)
+
+    client.get("/api/consumer-voice/dashboard", params={"venture": "PK"})
+    current["snapshot"] = reloaded
+    response = client.get("/api/consumer-voice/dashboard", params={"venture": "PK"})
+    assert len(calls) == 1
+    # The meta still describes the snapshot this request was served from.
+    assert response.json()["meta"]["cacheGeneratedAt"].startswith("2026-09-25T00:15")
+    assert response.json()["meta"]["stale"] is True
+
+    current["snapshot"] = changed
+    client.get("/api/consumer-voice/dashboard", params={"venture": "PK"})
+    assert len(calls) == 2
+    app.state.consumer_voice_cache.clear()
+
+
+def test_fingerprint_hashes_rows_with_list_cells():
+    from src.main import data_fingerprint
+
+    data = fixture()
+    assert isinstance(data["tags"].iloc[0], list)
+    first = Snapshot(data, datetime(2026, 9, 25, tzinfo=timezone.utc))
+    reloaded = Snapshot(data.copy(), datetime(2026, 9, 26, tzinfo=timezone.utc), stale=True)
+    retagged = data.copy()
+    retagged["tags"] = [["Other"] for _ in range(len(retagged))]
+    assert data_fingerprint(first) == data_fingerprint(reloaded)
+    assert "2026-09" not in data_fingerprint(first)
+    assert data_fingerprint(Snapshot(retagged, first.generated_at)) != data_fingerprint(first)
 
 
 def test_official_sheet_schema_uses_supplied_brand_and_product_name():
