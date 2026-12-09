@@ -32,6 +32,27 @@ class PriceOyeParserTests(unittest.TestCase):
             priceoye_product_title_matches("Samsung Galaxy A57 5G", "Samsung Galaxy S26+")
         )
 
+    def test_product_title_validation_tolerates_naming_differences(self):
+        for expected, actual in (
+            ("Nubia A35-E", "ZTE Nubia A35e"),
+            ("Apple iPhone Air", "Apple Iphone 17 Air"),
+            ("Samsung Galaxy S26+", "Samsung Galaxy S26 Plus"),
+            ("Redmi 13C", "Xiaomi Redmi 13 C"),
+            ("Infinix Hot 50", "Infinix HOT-50 4G"),
+        ):
+            with self.subTest(expected=expected, actual=actual):
+                self.assertTrue(priceoye_product_title_matches(expected, actual))
+
+    def test_product_title_validation_still_rejects_other_products(self):
+        for expected, actual in (
+            ("POCO M8 Pro 5G", "Xiaomi Poco M8 5G"),
+            ("Samsung Galaxy A57 5G", "Samsung Galaxy S26 Plus"),
+            ("Xiaomi 15", "Xiaomi Redmi 15"),
+            ("Tecno Spark 30", "Tecno Spark 40"),
+        ):
+            with self.subTest(expected=expected, actual=actual):
+                self.assertFalse(priceoye_product_title_matches(expected, actual))
+
     def test_catalog_extracts_exact_android_variant(self):
         product_data = {
             "product_config": {
