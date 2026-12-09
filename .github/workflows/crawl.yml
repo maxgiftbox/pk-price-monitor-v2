@@ -2,7 +2,8 @@ name: Crawl Price Data
 
 on:
   schedule:
-    - cron: '0 0 * * *'
+    # 02:00 UTC = 08:00 Bangladesh time (UTC+6). GitHub may start scheduled runs a few minutes late.
+    - cron: '0 2 * * *'
   workflow_dispatch:
   push:
     branches:

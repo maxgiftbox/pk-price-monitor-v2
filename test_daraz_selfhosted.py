@@ -6,7 +6,6 @@ import requests
 
 from daraz_selfhosted import (
     CHECKPOINT_SIZE,
-    PRICE_DAILY_COLUMNS,
     classify_result,
     crawl_daraz_with_retries,
     normalized_key,
@@ -14,26 +13,39 @@ from daraz_selfhosted import (
 )
 from scraper import (
     GOOGLE_SHEETS_MAX_ATTEMPTS,
+    PRICE_DAILY_COLUMNS,
     google_sheets_retry,
     parse_daraz,
     reset_google_sheets_connection_pool,
+    upsert_price_daily_rows,
 )
 
 
 class FakeWorksheet:
+    """In-memory price_daily: header row plus data rows, as get_all_values returns them."""
+
     def __init__(self, records):
-        self.records = records
-        self.updates = []
+        self.rows = [list(PRICE_DAILY_COLUMNS)] + [
+            [record.get(column, "") for column in PRICE_DAILY_COLUMNS] for record in records
+        ]
+        self.batch_updates = []
         self.appends = []
 
-    def get_all_records(self):
-        return self.records
+    def get_all_values(self, value_render_option=None):
+        return [list(values) for values in self.rows]
 
-    def update(self, cell_range, values, value_input_option=None):
-        self.updates.append((cell_range, values, value_input_option))
+    def batch_update(self, data, value_input_option=None):
+        self.batch_updates.append(list(data))
+        for item in data:
+            row_number = int(item["range"].split(":")[0][1:])
+            self.rows[row_number - 1] = list(item["values"][0])
 
-    def append_row(self, values, value_input_option=None):
-        self.appends.append((values, value_input_option))
+    def append_rows(self, values, value_input_option=None):
+        self.appends.append(values)
+        self.rows.extend(list(value) for value in values)
+
+    def data(self):
+        return [dict(zip(PRICE_DAILY_COLUMNS, values)) for values in self.rows[1:]]
 
 
 def row(**overrides):
@@ -45,33 +57,90 @@ def row(**overrides):
         "brand": "Example",
         "model": "Phone",
         "memory": "8/256",
+        "product_url": "https://www.daraz.pk/products/example",
         "product_price": 100,
+        "crawl_time": "2026-08-23T02:00:00+00:00",
     })
     value.update(overrides)
     return value
 
 
-class DarazUpsertTests(unittest.TestCase):
-    @patch("daraz_selfhosted.google_sheets_retry", side_effect=lambda operation, *args, **kwargs: operation(*args, **kwargs))
-    def test_matching_daily_key_updates_instead_of_appending(self, _retry):
+def failed(**overrides):
+    return row(product_price="", original_price="", effective_price="",
+               error_message="Product price not parsed", crawl_time="2026-08-23T09:00:00+00:00",
+               **overrides)
+
+
+class PriceDailyUpsertTests(unittest.TestCase):
+    def test_new_price_replaces_todays_price(self):
         worksheet = FakeWorksheet([row(product_price=90)])
 
-        updated, appended = upsert_daraz_rows(worksheet, [row(product_price=100)])
+        counts = upsert_price_daily_rows(worksheet, [row(product_price=100)])
 
-        self.assertEqual((updated, appended), (1, 0))
-        self.assertEqual(worksheet.updates[0][0], "A2:N2")
+        self.assertEqual(counts, {"replaced": 1, "filled": 0, "kept": 0, "appended": 0})
         self.assertEqual(worksheet.appends, [])
+        self.assertEqual(worksheet.batch_updates[0][0]["range"], "A2:N2")
+        self.assertEqual([r["product_price"] for r in worksheet.data()], [100])
 
-    @patch("daraz_selfhosted.google_sheets_retry", side_effect=lambda operation, *args, **kwargs: operation(*args, **kwargs))
-    def test_new_key_appends_only_once_within_run(self, _retry):
+    def test_new_price_fills_row_that_had_no_price(self):
+        worksheet = FakeWorksheet([failed()])
+
+        counts = upsert_price_daily_rows(worksheet, [row(product_price=120)])
+
+        self.assertEqual(counts["filled"], 1)
+        self.assertEqual(len(worksheet.data()), 1)
+        self.assertEqual(worksheet.data()[0]["product_price"], 120)
+        self.assertEqual(worksheet.data()[0]["error_message"], "")
+
+    def test_failed_crawl_keeps_earlier_price(self):
+        worksheet = FakeWorksheet([row(product_price=90)])
+
+        counts = upsert_price_daily_rows(worksheet, [failed()])
+
+        self.assertEqual(counts["kept"], 1)
+        self.assertEqual(worksheet.batch_updates, [])
+        self.assertEqual(worksheet.data()[0]["product_price"], 90)
+
+    def test_other_day_or_other_sku_is_appended(self):
+        worksheet = FakeWorksheet([row(crawl_date="2026-08-22")])
+
+        counts = upsert_price_daily_rows(
+            worksheet, [row(), row(product_url="https://www.daraz.pk/products/other")]
+        )
+
+        self.assertEqual(counts["appended"], 2)
+        self.assertEqual(len(worksheet.data()), 3)
+        self.assertEqual(worksheet.batch_updates, [])
+
+    def test_legacy_duplicates_all_get_merged_value(self):
+        worksheet = FakeWorksheet([row(product_price=90), failed()])
+
+        upsert_price_daily_rows(worksheet, [row(product_price=110)])
+
+        self.assertEqual([r["product_price"] for r in worksheet.data()], [110, 110])
+
+    def test_failed_crawl_repairs_legacy_failed_duplicate(self):
+        worksheet = FakeWorksheet([row(product_price=90), failed()])
+
+        upsert_price_daily_rows(worksheet, [failed()])
+
+        self.assertEqual([r["product_price"] for r in worksheet.data()], [90, 90])
+
+    def test_same_key_twice_in_one_batch_writes_once_and_keeps_price(self):
         worksheet = FakeWorksheet([])
-        new_row = row(country="BD")
 
-        updated, appended = upsert_daraz_rows(worksheet, [new_row, new_row])
+        counts = upsert_price_daily_rows(worksheet, [row(country="BD"), failed(country="BD")])
+
+        self.assertEqual(counts["appended"], 1)
+        self.assertEqual(len(worksheet.data()), 1)
+        self.assertEqual(worksheet.data()[0]["product_price"], 100)
+
+    def test_daraz_wrapper_reports_updated_and_appended(self):
+        worksheet = FakeWorksheet([row(product_price=90)])
+
+        updated, appended = upsert_daraz_rows(worksheet, [row(), row(country="BD")])
 
         self.assertEqual((updated, appended), (1, 1))
-        self.assertEqual(len(worksheet.appends), 1)
-        self.assertEqual(worksheet.updates[0][0], "A2:N2")
 
     def test_key_is_case_and_whitespace_insensitive(self):
         self.assertEqual(
@@ -84,19 +153,18 @@ class DarazUpsertTests(unittest.TestCase):
 
     def test_lost_append_response_does_not_duplicate_daily_key(self):
         class LostResponseWorksheet(FakeWorksheet):
-            def append_row(self, values, value_input_option=None):
-                self.records.append(dict(zip(PRICE_DAILY_COLUMNS, values)))
-                self.appends.append((values, value_input_option))
+            def append_rows(self, values, value_input_option=None):
+                super().append_rows(values, value_input_option)
                 if len(self.appends) == 1:
                     raise requests.exceptions.ProxyError("response lost")
 
         worksheet = LostResponseWorksheet([])
         with patch("scraper.time.sleep"):
-            updated, appended = upsert_daraz_rows(worksheet, [row(country="BD")])
+            counts = upsert_price_daily_rows(worksheet, [row(country="BD")])
 
-        self.assertEqual((updated, appended), (0, 1))
         self.assertEqual(len(worksheet.appends), 1)
-        self.assertEqual(len(worksheet.records), 1)
+        self.assertEqual(len(worksheet.data()), 1)
+        self.assertEqual(counts["appended"], 0)
 
 
 class GoogleSheetsRetryTests(unittest.TestCase):
