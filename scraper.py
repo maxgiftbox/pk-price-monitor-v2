@@ -6,7 +6,7 @@ import re
 import socket
 import time
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, TypeVar
 
 import gspread
 import pandas as pd
@@ -1774,6 +1774,113 @@ def ensure_price_daily_header(worksheet: gspread.Worksheet) -> None:
         google_sheets_retry(worksheet.update, "A1:N1", [PRICE_DAILY_COLUMNS])
 
 
+# One price_daily row per SKU per crawl_date. product_url is part of the key so
+# two sku_master rows that share a model/memory but point at different pages
+# never overwrite each other.
+PRICE_DAILY_KEY_COLUMNS = (
+    "crawl_date",
+    "platform",
+    "country",
+    "brand",
+    "model",
+    "memory",
+    "product_url",
+)
+PRICE_DAILY_LAST_COLUMN = "N"
+PRICE_DAILY_BATCH_UPDATE_CHUNK = 500
+
+
+def price_daily_key(row: Dict[str, Any]) -> Tuple[str, ...]:
+    """Case- and whitespace-insensitive daily identity of one SKU row."""
+    return tuple(str(row.get(column, "")).strip().casefold() for column in PRICE_DAILY_KEY_COLUMNS)
+
+
+def price_daily_has_price(row: Dict[str, Any]) -> bool:
+    price = parse_price_to_int(row.get("product_price", ""))
+    return isinstance(price, int) and price > 0
+
+
+def _price_daily_values(row: Dict[str, Any]) -> List[Any]:
+    return [row.get(column, "") for column in PRICE_DAILY_COLUMNS]
+
+
+def _price_daily_range(row_number: int) -> str:
+    return f"A{row_number}:{PRICE_DAILY_LAST_COLUMN}{row_number}"
+
+
+def upsert_price_daily_rows(worksheet: Any, rows: Iterable[Dict[str, Any]]) -> Dict[str, int]:
+    """Write crawl rows into price_daily so each SKU keeps one row per day.
+
+    For every SKU that already has a row for the same crawl_date:
+      * the new crawl found a price      -> the row is replaced with the new crawl;
+      * the old row had no price          -> the new crawl fills it in;
+      * the new crawl failed, old had one -> the old price is kept.
+    SKUs with no row for that day are appended. If earlier runs left several
+    rows for the same SKU and day, all of them get the merged result so the
+    dashboard reads the same value whichever one it picks.
+
+    The read-merge-write unit is retried as a whole: a retry re-reads the
+    sheet, so an append whose response was lost is found and updated instead
+    of being appended twice.
+    """
+    pending: Dict[Tuple[str, ...], Dict[str, Any]] = {}
+    for row in rows:
+        key = price_daily_key(row)
+        previous = pending.get(key)
+        # Within one batch the later row wins, unless it lost a price we had.
+        if previous is None or price_daily_has_price(row) or not price_daily_has_price(previous):
+            pending[key] = row
+    if not pending:
+        return {"replaced": 0, "filled": 0, "kept": 0, "appended": 0}
+
+    def upsert_once() -> Dict[str, int]:
+        values = worksheet.get_all_values(value_render_option="UNFORMATTED_VALUE")
+        existing: Dict[Tuple[str, ...], List[Tuple[int, Dict[str, Any]]]] = {}
+        for row_number, raw in enumerate(values[1:], start=2):
+            record = dict(zip(PRICE_DAILY_COLUMNS, list(raw) + [""] * len(PRICE_DAILY_COLUMNS)))
+            key = price_daily_key(record)
+            if key in pending:
+                existing.setdefault(key, []).append((row_number, record))
+
+        counts = {"replaced": 0, "filled": 0, "kept": 0, "appended": 0}
+        updates: List[Dict[str, Any]] = []
+        appends: List[List[Any]] = []
+        for key, new_row in pending.items():
+            matches = existing.get(key)
+            if not matches:
+                appends.append(_price_daily_values(new_row))
+                counts["appended"] += 1
+                continue
+
+            priced = [record for _, record in matches if price_daily_has_price(record)]
+            if price_daily_has_price(new_row):
+                merged = new_row
+                counts["replaced" if priced else "filled"] += 1
+            elif priced:
+                # New crawl failed; keep the most recent priced row from today.
+                merged = max(priced, key=lambda record: str(record.get("crawl_time", "")))
+                counts["kept"] += 1
+            else:
+                merged = new_row
+                counts["replaced"] += 1
+
+            merged_values = _price_daily_values(merged)
+            for row_number, record in matches:
+                if _price_daily_values(record) != merged_values:
+                    updates.append({"range": _price_daily_range(row_number), "values": [merged_values]})
+
+        for start in range(0, len(updates), PRICE_DAILY_BATCH_UPDATE_CHUNK):
+            worksheet.batch_update(
+                updates[start:start + PRICE_DAILY_BATCH_UPDATE_CHUNK],
+                value_input_option="RAW",
+            )
+        if appends:
+            worksheet.append_rows(appends, value_input_option="RAW")
+        return counts
+
+    return google_sheets_retry(upsert_once)
+
+
 def main() -> None:
     os.makedirs("debug_screenshots", exist_ok=True)
     print(f"[DEBUG][PriceOye] Debug directory ready: {os.path.abspath('debug_screenshots')}")
@@ -1928,9 +2035,12 @@ def main() -> None:
         browser.close()
 
     df = pd.DataFrame(output_rows, columns=PRICE_DAILY_COLUMNS).fillna("")
-    if not df.empty:
-        price_ws.append_rows(df.values.tolist(), value_input_option="RAW")
-    print(f"Appended {len(df)} row(s) to {PRICE_DAILY_TAB}.")
+    counts = upsert_price_daily_rows(price_ws, df.to_dict("records"))
+    print(
+        f"Wrote {len(df)} crawl row(s) to {PRICE_DAILY_TAB}: "
+        f"{counts['replaced']} replaced, {counts['filled']} filled, "
+        f"{counts['kept']} kept earlier price, {counts['appended']} appended."
+    )
 
 
 if __name__ == "__main__":

@@ -12,7 +12,6 @@ from playwright.sync_api import sync_playwright
 from playwright_runtime import launch_chromium
 
 from scraper import (
-    PRICE_DAILY_COLUMNS,
     PRICE_DAILY_TAB,
     SHEET_NAME,
     SKU_MASTER_TAB,
@@ -21,11 +20,12 @@ from scraper import (
     get_gspread_client,
     google_sheets_retry,
     parse_daraz,
+    price_daily_key,
+    upsert_price_daily_rows,
 )
 
 DEBUG_DIR = "debug_daraz_selfhosted"
 SUMMARY_PATH = "output/daraz_selfhosted_run_summary.csv"
-DAILY_KEY_COLUMNS = ("crawl_date", "platform", "country", "brand", "model", "memory")
 CAPTCHA_MARKERS = ("captcha", "verify you are human", "unusual traffic", "robot check")
 CHECKPOINT_SIZE = 20
 THROTTLE_SECONDS = float(os.getenv("DARAZ_THROTTLE_SECONDS", "4"))
@@ -50,64 +50,18 @@ TRANSIENT_NETWORK_MARKERS = (
 
 
 def normalized_key(row: Dict[str, Any]) -> Tuple[str, ...]:
-    """Return the case-insensitive daily identity used for Daraz upserts."""
-    return tuple(str(row.get(column, "")).strip().casefold() for column in DAILY_KEY_COLUMNS)
-
-
-def _row_values(row: Dict[str, Any]) -> List[Any]:
-    return [row.get(column, "") for column in PRICE_DAILY_COLUMNS]
+    """Return the case-insensitive daily identity shared with the GitHub-hosted crawl."""
+    return price_daily_key(row)
 
 
 def upsert_daraz_rows(worksheet: Any, rows: Iterable[Dict[str, Any]]) -> Tuple[int, int]:
-    """Update matching daily Daraz rows or append them without changing the schema."""
-    records = google_sheets_retry(worksheet.get_all_records)
-    existing = {normalized_key(record): index for index, record in enumerate(records, start=2)}
-    updated = appended = 0
-
-    for row in rows:
-        key = normalized_key(row)
-        row_number = existing.get(key)
-        if row_number is not None:
-            google_sheets_retry(
-                worksheet.update,
-                f"A{row_number}:N{row_number}",
-                [_row_values(row)],
-                value_input_option="RAW",
-            )
-            updated += 1
-        else:
-            # Retry the complete lookup-and-write unit, rather than append_row alone.
-            # If an append reached Sheets but its response was lost, the next lookup
-            # finds the daily key and updates it instead of creating a duplicate.
-            append_attempted = False
-
-            def append_if_missing() -> Tuple[bool, int]:
-                nonlocal append_attempted
-                current_records = worksheet.get_all_records()
-                current = {
-                    normalized_key(record): index
-                    for index, record in enumerate(current_records, start=2)
-                }
-                current_row_number = current.get(key)
-                if current_row_number is not None:
-                    worksheet.update(
-                        f"A{current_row_number}:N{current_row_number}",
-                        [_row_values(row)],
-                        value_input_option="RAW",
-                    )
-                    return append_attempted, current_row_number
-                append_attempted = True
-                worksheet.append_row(_row_values(row), value_input_option="RAW")
-                return True, len(current_records) + 2
-
-            was_appended, row_number = google_sheets_retry(append_if_missing)
-            # Track the newly appended row so duplicate keys within this run update it.
-            existing[key] = row_number
-            if was_appended:
-                appended += 1
-            else:
-                updated += 1
-    return updated, appended
+    """Merge a checkpoint into today's price_daily rows; returns (updated, appended)."""
+    counts = upsert_price_daily_rows(worksheet, rows)
+    print(
+        f"[CHECKPOINT] replaced={counts['replaced']} filled={counts['filled']} "
+        f"kept_earlier_price={counts['kept']} appended={counts['appended']}"
+    )
+    return counts["replaced"] + counts["filled"] + counts["kept"], counts["appended"]
 
 
 def classify_result(result: Dict[str, Any]) -> str:
