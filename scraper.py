@@ -529,16 +529,74 @@ def normalize_priceoye_product_title(value: str) -> str:
     return " ".join(token for token in tokens if token not in {"4g", "5g"})
 
 
+def _priceoye_title_tokens(value: str) -> List[str]:
+    return normalize_priceoye_product_title(value).split()
+
+
+def _priceoye_tokens_contain(haystack: List[str], needle: List[str]) -> bool:
+    """True when needle appears in haystack starting and ending on word boundaries.
+
+    Spaces and hyphens inside a model name are ignored ("A35-E" == "A35e"), but
+    a match must start and end on a word boundary.
+    """
+    needle_compact = "".join(needle)
+    haystack_compact = "".join(haystack)
+    if not needle_compact or not haystack_compact:
+        return False
+    boundaries = {0}
+    position = 0
+    for token in haystack:
+        position += len(token)
+        boundaries.add(position)
+    start = haystack_compact.find(needle_compact)
+    while start != -1:
+        if start in boundaries and start + len(needle_compact) in boundaries:
+            return True
+        start = haystack_compact.find(needle_compact, start + 1)
+    return False
+
+
+def _drop_inserted_generation_numbers(tokens: List[str]) -> List[str]:
+    """Drop a bare number sitting before a word, e.g. "iPhone 17 Air" -> "iPhone Air"."""
+    return [
+        token
+        for index, token in enumerate(tokens)
+        if not (
+            token.isdigit()
+            and index + 1 < len(tokens)
+            and tokens[index + 1].isalpha()
+        )
+    ]
+
+
 def priceoye_product_title_matches(expected: str, actual: str) -> bool:
-    expected_normalized = normalize_priceoye_product_title(expected)
-    actual_normalized = normalize_priceoye_product_title(actual)
-    if not expected_normalized or not actual_normalized:
+    """Check the PriceOye page is the SKU we asked for, tolerating naming differences.
+
+    Accepted: brand prefixes ("ZTE Nubia A35e" for "Nubia A35-E"), case,
+    spacing, hyphens, a 4G/5G suffix, and a generation number PriceOye adds to
+    a name that has none ("Apple Iphone 17 Air" for "Apple iPhone Air").
+    Rejected: a different model or variant ("Galaxy S26 Plus" for
+    "Galaxy A57", "Poco M8" for "POCO M8 Pro").
+    """
+    expected_tokens = _priceoye_title_tokens(expected)
+    actual_tokens = _priceoye_title_tokens(actual)
+    if not expected_tokens or not actual_tokens:
         return True
-    return (
-        expected_normalized == actual_normalized
-        or expected_normalized in actual_normalized
-        or actual_normalized in expected_normalized
-    )
+    expected_joined = " ".join(expected_tokens)
+    actual_joined = " ".join(actual_tokens)
+    # Everything the original check accepted stays accepted.
+    if expected_joined in actual_joined or actual_joined in expected_joined:
+        return True
+    if _priceoye_tokens_contain(actual_tokens, expected_tokens) or _priceoye_tokens_contain(
+        expected_tokens, actual_tokens
+    ):
+        return True
+    expected_has_number = any(any(char.isdigit() for char in token) for token in expected_tokens)
+    if not expected_has_number:
+        return _priceoye_tokens_contain(
+            _drop_inserted_generation_numbers(actual_tokens), expected_tokens
+        )
+    return False
 
 
 def extract_priceoye_variant_from_product_data(
