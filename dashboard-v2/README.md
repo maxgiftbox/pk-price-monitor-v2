@@ -40,9 +40,9 @@ worksheet named `dashboard_access_log`. This tracking is global and does not
 depend on the Pricing password, so visits to Social Voice, Consumer Voice and
 the other public modules are included. Each row contains UTC and local event
 times, `session_start` or `page_view`, an anonymous per-tab session ID, the
-module path and the server-observed IP address. Count `session_start` rows for
-visits; use `page_view` rows for module usage. A new anonymous session starts
-after 30 minutes without dashboard navigation.
+module path, the server-observed IP address and a two-letter ISO country code.
+Count `session_start` rows for visits; use `page_view` rows for module usage. A
+new anonymous session starts after 30 minutes without dashboard navigation.
 
 Set `ACCESS_ANALYTICS_GOOGLE_SHEET_ID` to write into a dedicated spreadsheet,
 or leave it empty to use `ACCESS_ANALYTICS_GOOGLE_SHEET_NAME` (which defaults
@@ -52,6 +52,16 @@ editor because analytics is append-only. Configure the worksheet name and
 display timezone with `ACCESS_ANALYTICS_WORKSHEET` and
 `ACCESS_ANALYTICS_TIMEZONE`. Analytics failures are logged but never block the
 dashboard.
+
+Country lookup uses `https://api.country.is/{ip}` by default. It runs inside
+the existing background analytics task, has a two-second timeout and caches
+each IP result for 24 hours, so lookup latency or failure cannot block the
+dashboard. Failed or non-public IP lookups are recorded as `Unknown`. On an
+existing worksheet, deployment extends the legacy six-column header with a
+new `country` column without changing historical rows. Override the lookup
+URL, timeout or cache TTL with `ACCESS_ANALYTICS_COUNTRY_LOOKUP_URL`,
+`ACCESS_ANALYTICS_COUNTRY_LOOKUP_TIMEOUT_SECONDS` and
+`ACCESS_ANALYTICS_COUNTRY_CACHE_TTL_SECONDS`.
 
 Consumer Voice reads `Consumer_voice_dump` from
 `CONSUMER_VOICE_GOOGLE_SHEET_ID`. Its in-process snapshot refreshes every six

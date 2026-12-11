@@ -59,3 +59,9 @@ services:
         value: dashboard_access_log
       - key: ACCESS_ANALYTICS_TIMEZONE
         value: Asia/Dhaka
+      - key: ACCESS_ANALYTICS_COUNTRY_LOOKUP_URL
+        value: https://api.country.is/{ip}
+      - key: ACCESS_ANALYTICS_COUNTRY_LOOKUP_TIMEOUT_SECONDS
+        value: 2
+      - key: ACCESS_ANALYTICS_COUNTRY_CACHE_TTL_SECONDS
+        value: 86400
