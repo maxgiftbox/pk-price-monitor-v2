@@ -17,6 +17,7 @@ const ConsumerVoiceDashboard = lazyPage(() => import('./routes/ConsumerVoiceDash
 const ProductIntelligencePage = lazyPage(() => import('./routes/ProductIntelligencePage'), 'ProductIntelligencePage');
 const SocialIntelligenceDashboard = lazyPage(() => import('./routes/SocialIntelligenceDashboard'), 'SocialIntelligenceDashboard');
 const AvailabilityDashboard = lazyPage(() => import('./routes/AvailabilityDashboard'), 'AvailabilityDashboard');
+const ProductMapPage = lazyPage(() => import('./routes/ProductMapPage'), 'ProductMapPage');
 const WeeklyBriefDashboard = lazyPage(() => import('./routes/WeeklyBriefDashboard'), 'WeeklyBriefDashboard');
 
 const queryClient = new QueryClient({
@@ -66,6 +67,10 @@ const router = createBrowserRouter([
       {
         path: '/products',
         element: <ProductIntelligencePage />,
+      },
+      {
+        path: '/products/map',
+        element: <ProductMapPage />,
       },
       {
         path: '/social-intelligence',
