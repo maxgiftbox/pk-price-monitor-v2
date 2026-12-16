@@ -6,7 +6,7 @@ from typing import Any
 
 import pandas as pd
 
-from src.domain.pricing import calculate_gap_table, daraz_stock, daraz_stock_index, stock_state
+from src.domain.pricing import COMPETITOR_LOOKBACK_DAYS, calculate_gap_table, daraz_stock, daraz_stock_index, stock_state
 
 
 SORTS = {
@@ -44,6 +44,20 @@ _gap_cache_lock = threading.Lock()
 
 GAP_WINDOW_DAYS = 7
 TREND_WINDOW_DAYS = 14
+# Today Action and Price Gap Analysis show each country's latest crawl day only
+# (today, or the day before while today's crawl has not synced). The gap table
+# still reads a few days back so a competitor price up to COMPETITOR_LOOKBACK_DAYS
+# older can be used, plus one day in case a country is a day behind.
+GAP_INPUT_DAYS = COMPETITOR_LOOKBACK_DAYS + 2
+
+
+def latest_day_per_country(frame):
+    """Only the rows on each country's newest crawl_date."""
+    if frame.empty or "crawl_date" not in frame or "country" not in frame:
+        return frame
+    dates = pd.to_datetime(frame["crawl_date"], errors="coerce")
+    latest = dates.groupby(frame["country"]).transform("max")
+    return frame[dates.eq(latest)]
 
 
 def _apply_date_window(
@@ -95,11 +109,11 @@ def _get_gap_frame(snapshot, availability=None):
                 recent_data = _apply_date_window(
                     snapshot.data,
                     {},
-                    default_days=GAP_WINDOW_DAYS,
-                    max_days=GAP_WINDOW_DAYS,
+                    default_days=GAP_INPUT_DAYS,
+                    max_days=GAP_INPUT_DAYS,
                 )
-                _gap_cache_frame = calculate_gap_table(
-                    recent_data, _availability_data(availability)
+                _gap_cache_frame = latest_day_per_country(
+                    calculate_gap_table(recent_data, _availability_data(availability))
                 )
                 _gap_cache_key = cache_key
 
@@ -242,14 +256,6 @@ def gap(snapshot, params, availability=None):
             frame = frame[
                 frame[col].isin(params[key])
             ]
-
-    # Keep the initial payload bounded while still showing a useful history.
-    frame = _apply_date_window(
-        frame,
-        params,
-        default_days=params.get("window_days", GAP_WINDOW_DAYS),
-        max_days=GAP_WINDOW_DAYS,
-    )
 
     sort_column = SORTS.get(params.get("sort"))
     if sort_column and sort_column in frame:

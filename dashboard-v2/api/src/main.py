@@ -630,10 +630,10 @@ def pricing_dashboard():
             "filters": filters(snapshot),
             "todayAction": gap(snapshot, {
                 "country": [pk_country], "page": 1, "page_size": 500,
-                "window_days": 1, "direction": "desc",
+                "direction": "desc",
             }, availability),
             "gap": gap(snapshot, {
-                "page": 1, "page_size": 50, "window_days": 7,
+                "page": 1, "page_size": 50,
                 "direction": "desc",
             }, availability),
             "trend": trend(snapshot, {}, availability),

@@ -74,23 +74,21 @@ def dated_history(days=9):
     return pd.concat(frames, ignore_index=True)
 
 
-def test_gap_defaults_to_latest_seven_calendar_days_and_action_can_request_one():
-    snap = Snapshot(dated_history(), datetime.now(timezone.utc))
+def test_gap_shows_each_countrys_latest_day_only():
+    history = dated_history()
+    countries = sorted(history["country"].dropna().unique())
+    # One country has not synced its newest day yet: it shows its own latest day (T-1).
+    behind = countries[-1]
+    history = history[~((history["country"] == behind) & (history["crawl_date"] == pd.Timestamp("2026-09-09").date()))]
+    snap = Snapshot(history, datetime.now(timezone.utc))
     app.state.repository = type("Repo", (), {"get": lambda self: snap})()
-    client = authenticated_client()
+    app.state.response_cache.clear()
+    rows = authenticated_client().get("/api/pricing/gap", params={"pageSize": 500}).json()["rows"]
 
-    default_rows = client.get(
-        "/api/pricing/gap", params={"pageSize": 500}
-    ).json()["rows"]
-    assert {row["date"] for row in default_rows} == {
-        f"2026-09-{day:02d}" for day in range(3, 10)
-    }
-    assert default_rows[0]["date"] == "2026-09-09"
-
-    latest_rows = client.get(
-        "/api/pricing/gap", params={"pageSize": 500, "windowDays": 1}
-    ).json()["rows"]
-    assert {row["date"] for row in latest_rows} == {"2026-09-09"}
+    dates = {(row["country"], row["date"]) for row in rows}
+    assert {date for country, date in dates if country == behind} == {"2026-09-08"}
+    if len(countries) > 1:
+        assert {date for country, date in dates if country != behind} == {"2026-09-09"}
 
 
 def test_trend_defaults_to_latest_fourteen_days_and_includes_meta():

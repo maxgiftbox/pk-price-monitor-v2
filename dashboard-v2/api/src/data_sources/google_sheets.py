@@ -29,10 +29,12 @@ class DataSourceUnavailable(RuntimeError):
     pass
 
 
-# The pages use at most the last 14 days (trend) plus a 2-day competitor lookback.
-# Reading only recent rows of price_daily, instead of its whole history since
-# June, cuts the load from ~16s to a few seconds.
-PRICE_HISTORY_DAYS = int(os.getenv("PRICING_HISTORY_DAYS", "35"))
+# The Pricing pages need at most the last 14 days (the trend chart; the gap tables
+# use the latest day plus a 2-day competitor lookback). Keep 14 days before the
+# newest date, so a country a day behind still has its full 14. Reading only these
+# rows of price_daily, instead of its whole history since June, cuts the load
+# from ~16s to a few seconds.
+PRICE_HISTORY_DAYS = int(os.getenv("PRICING_HISTORY_DAYS", "14"))
 RECENT_ROWS_CHUNK = 20_000
 
 
