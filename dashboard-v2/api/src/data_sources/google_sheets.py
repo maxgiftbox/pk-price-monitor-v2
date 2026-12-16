@@ -29,6 +29,63 @@ class DataSourceUnavailable(RuntimeError):
     pass
 
 
+# The Pricing pages need at most the last 14 days (the trend chart; the gap tables
+# use the latest day plus a 2-day competitor lookback). Keep 14 days before the
+# newest date, so a country a day behind still has its full 14. Reading only these
+# rows of price_daily, instead of its whole history since June, cuts the load
+# from ~16s to a few seconds.
+PRICE_HISTORY_DAYS = int(os.getenv("PRICING_HISTORY_DAYS", "14"))
+RECENT_ROWS_CHUNK = 20_000
+
+
+def records_frame(values: list[list]) -> pd.DataFrame:
+    """A header row plus data rows -> DataFrame, numbers parsed like gspread's get_all_records."""
+    if not values:
+        return pd.DataFrame()
+    header = [str(value).strip() for value in values[0]]
+    return rows_frame(header, values[1:])
+
+
+def rows_frame(header: list[str], values: list[list]) -> pd.DataFrame:
+    width = len(header)
+    rows = [
+        gspread.utils.numericise_all((list(row) + [""] * width)[:width], default_blank="")
+        for row in values
+        if any(cell != "" for cell in row)
+    ]
+    return pd.DataFrame(rows, columns=header)
+
+
+def read_recent_rows(fetch, title: str, row_count: int, days: int = PRICE_HISTORY_DAYS,
+                     chunk: int = RECENT_ROWS_CHUNK, extra_ranges: tuple[str, ...] = ()) -> tuple[pd.DataFrame, list]:
+    """The rows of a date-ordered sheet whose crawl_date is within `days` of the newest.
+
+    `fetch(ranges)` returns one list of rows per A1 range, in one request. price_daily
+    is appended in date order, so the newest rows are at the bottom: read the bottom
+    `chunk` rows (plus the header and any `extra_ranges`); if the oldest of them is
+    still inside the window, read further back until it is not or the sheet is read.
+    Returns the frame and the values of `extra_ranges`.
+    """
+    size = chunk
+    while True:
+        first_row = max(2, row_count - size + 1)
+        header_rows, values, *extras = fetch([f"'{title}'!1:1", f"'{title}'!{first_row}:{max(row_count, 2)}", *extra_ranges])
+        header = [str(value).strip() for value in (header_rows[0] if header_rows else [])]
+        frame = rows_frame(header, values)
+        if "crawl_date" not in header or frame.empty:
+            if first_row > 2 and header:
+                size = row_count
+                continue
+            return frame, extras
+        dates = pd.to_datetime(frame["crawl_date"], errors="coerce")
+        if dates.isna().all():
+            return frame, extras
+        cutoff = dates.max() - pd.Timedelta(days=days)
+        if first_row == 2 or dates.min() < cutoff:
+            return frame[dates >= cutoff].reset_index(drop=True), extras
+        size *= 2
+
+
 @dataclass
 class Snapshot:
     data: pd.DataFrame
@@ -61,6 +118,7 @@ class GoogleSheetsRepository:
 
         self._snapshot: Snapshot | None = None
         self._monotonic = 0.0
+        self._sheet_id: str | None = None
 
         self._lock = threading.Lock()
         self._refresh_lock = threading.Lock()
@@ -104,31 +162,36 @@ class GoogleSheetsRepository:
                 "Google service account credentials not configured"
             )
 
+        client = gspread.authorize(credentials)
+        # Opening by id skips a Drive search by name (~2s). The id is remembered
+        # after the first open, or can be set with GOOGLE_SHEET_ID.
+        sheet_id = os.getenv("GOOGLE_SHEET_ID") or self._sheet_id
         sheet = (
-            gspread
-            .authorize(credentials)
-            .open(
-                os.getenv(
-                    "GOOGLE_SHEET_NAME",
-                    "Mob Price Monitor",
-                )
-            )
+            client.open_by_key(sheet_id)
+            if sheet_id
+            else client.open(os.getenv("GOOGLE_SHEET_NAME", "Mob Price Monitor"))
         )
+        self._sheet_id = sheet.id
 
-        prices = pd.DataFrame(
-            sheet
-            .worksheet("price_daily")
-            .get_all_records()
+        grid = {
+            item["properties"]["title"]: item["properties"].get("gridProperties", {})
+            for item in sheet.fetch_sheet_metadata().get("sheets", [])
+        }
+        if "price_daily" not in grid:
+            raise DataSourceUnavailable("Google Sheet has no price_daily tab")
+
+        def fetch(ranges):
+            response = sheet.values_batch_get(list(ranges))
+            return [item.get("values", []) for item in response.get("valueRanges", [])]
+
+        # price_daily (recent rows only) and sku_master come back in one request.
+        prices, extras = read_recent_rows(
+            fetch,
+            "price_daily",
+            int(grid["price_daily"].get("rowCount", 2)),
+            extra_ranges=("'sku_master'",) if "sku_master" in grid else (),
         )
-
-        try:
-            master = pd.DataFrame(
-                sheet
-                .worksheet("sku_master")
-                .get_all_records()
-            )
-        except Exception:
-            master = pd.DataFrame()
+        master = records_frame(extras[0]) if extras else pd.DataFrame()
 
         data = (
             enrich_with_sku_master(

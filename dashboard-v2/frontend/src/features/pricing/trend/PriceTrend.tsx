@@ -48,7 +48,7 @@ const getDefaultDateRange = () => {
     new Date();
 
   startDate.setDate(
-    today.getDate()-6
+    today.getDate()-13
   );
 
 

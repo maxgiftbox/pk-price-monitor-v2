@@ -13,8 +13,6 @@ const filterKeys = [
   'brand',
   'sku',
   'memory',
-  'dateFrom',
-  'dateTo',
 ];
 
 
@@ -167,7 +165,7 @@ export function GapPage({ initialFilters, initialGap }: { initialFilters?: Filte
           </h1>
 
           <p className="mt-1 text-slate-500">
-            Latest Daraz prices compared with local competitors.
+            Each country's latest crawl day (today, or yesterday until today's crawl syncs), compared with local competitors.
           </p>
 
         </div>

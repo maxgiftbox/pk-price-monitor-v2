@@ -71,14 +71,6 @@ export function Filters({ data, params, set }: Props) {
     set(next);
   }
 
-  function changeDate(key: string, value: string) {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    next.delete('page');
-    set(next);
-  }
-
   return (
     <div className="grid gap-3 md:grid-cols-4 xl:grid-cols-8" ref={filtersRef}>
       {config.map(([key, label, list]) => {
@@ -136,24 +128,6 @@ export function Filters({ data, params, set }: Props) {
         );
       })}
 
-      {[
-        ['dateFrom', 'From'],
-        ['dateTo', 'To'],
-      ].map(([key, label]) => (
-        <label className="text-xs font-semibold text-slate-600" key={key}>
-          {label}
-          <input
-            aria-label={label}
-            className="mt-1 w-full rounded-lg border px-3 py-2 text-sm font-normal"
-            max={data?.options.dateRange.max ?? undefined}
-            min={data?.options.dateRange.min ?? undefined}
-            onChange={(event) => changeDate(key, event.target.value)}
-            type="date"
-            lang="en"
-            value={params.get(key) ?? ''}
-          />
-        </label>
-      ))}
     </div>
   );
 }
