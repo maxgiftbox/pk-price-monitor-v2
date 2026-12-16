@@ -49,6 +49,7 @@ from src.services.social_intelligence import brand_ratings as social_brand_ratin
 from src.services.social_gtm import gtm_details as social_gtm_details, gtm_rows as social_gtm_rows
 from src.services.availability import dashboard as availability_dashboard
 from src.services.weekly_brief import build_weekly_brief
+from src.services.product_map import build_product_map
 
 
 app = FastAPI(
@@ -90,6 +91,7 @@ TRACKED_DASHBOARD_PATHS = {
     "/pricing/gap",
     "/availability",
     "/products",
+    "/products/map",
     "/weekly-brief",
     "/consumer-voice",
     "/social-intelligence",
@@ -500,6 +502,17 @@ def weekly_brief_data(
                 social_snapshot.generated_at,
             ).isoformat(),
         },
+    }
+
+
+@app.get("/api/product-map")
+def product_map_data():
+    snapshot = app.state.repository.get()
+    key = ("product-map", data_fingerprint(snapshot))
+    payload = app.state.content_cache.get_or_compute(key, lambda: build_product_map(snapshot.data))
+    return {
+        **payload,
+        "meta": {"stale": snapshot.stale, "cacheGeneratedAt": snapshot.generated_at.isoformat()},
     }
 
 

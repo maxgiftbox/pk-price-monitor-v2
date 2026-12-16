@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -149,7 +150,7 @@ test('picks products from the "Add product" popover', async () => {
     },
   ), { headers: { 'Content-Type': 'application/json' } })));
   vi.stubGlobal('fetch', fetchMock);
-  render(<QueryClientProvider client={new QueryClient()}><ProductIntelligencePage /></QueryClientProvider>);
+  render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><ProductIntelligencePage /></QueryClientProvider></MemoryRouter>);
 
   const dialog = await screen.findByRole('dialog', { name: /Add a product/ });
   fireEvent.change(await within(dialog).findByLabelText('Brand'), { target: { value: 'Samsung' } });

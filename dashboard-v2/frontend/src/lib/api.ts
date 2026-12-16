@@ -9,6 +9,7 @@ import type { ProductComparisonResponse, ProductFiltersResponse } from "../types
 import type { SocialDashboard, SocialFilters, SocialGtm, SocialGtmDetail, SocialGtmDetails, SocialRatings } from "../types/socialIntelligence";
 import type { AvailabilityDashboard } from "../types/availability";
 import type { WeeklyBrief } from "../types/weeklyBrief";
+import type { ProductMapResponse } from "../types/productMap";
 
 // Production:
 // VITE_API_BASE_URL=https://your-api-service.onrender.com
@@ -165,6 +166,10 @@ export const consumerVoiceApi = {
 
 export const weeklyBriefApi = {
   get: (params: URLSearchParams) => request<WeeklyBrief>("/api/weekly-brief", params),
+};
+
+export const productMapApi = {
+  get: () => request<ProductMapResponse>("/api/product-map", new URLSearchParams()),
 };
 
 export const productApi = {

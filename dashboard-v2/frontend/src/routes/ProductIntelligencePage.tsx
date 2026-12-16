@@ -5,6 +5,7 @@ import { ComparisonBoard } from '../features/products/ComparisonBoard';
 import { ProductSelector } from '../features/products/ProductSelector';
 import { productApi } from '../lib/api';
 import type { ProductSkuOption } from '../types/product';
+import { ProductTabs } from '../features/products/ProductTabs';
 
 export function ProductIntelligencePage() {
   const [venture, setVenture] = useState('PK');
@@ -63,6 +64,7 @@ export function ProductIntelligencePage() {
 
   return <div className="product-page">
     <header className="product-toolbar">
+      <ProductTabs />
       <div className="product-toolbar-title">
         <h1>Product comparison</h1>
         <span title="Product data updated">
