@@ -80,7 +80,13 @@ def prepare_price_daily_df(raw: pd.DataFrame) -> pd.DataFrame:
     df["crawl_date"] = pd.to_datetime(df.get("crawl_date"), errors="coerce").dt.date
     date_text = df["crawl_date"].astype(str)
     time_text = df.get("crawl_time", pd.Series("", index=df.index)).astype(str)
-    df["crawl_datetime"] = pd.to_datetime(date_text + " " + time_text, errors="coerce")
+    # crawl_time is a full ISO timestamp: parsing it as such takes milliseconds,
+    # where guessing the format of "date + time" row by row took ~2s.
+    iso = pd.to_datetime(time_text, errors="coerce", utc=True, format="ISO8601")
+    if len(df) and iso.notna().all():
+        df["crawl_datetime"] = iso
+    else:
+        df["crawl_datetime"] = pd.to_datetime(date_text + " " + time_text, errors="coerce")
     return df
 
 
