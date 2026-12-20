@@ -2,6 +2,14 @@ name: Stock Availability Manual Crawl
 
 on:
   workflow_dispatch:
+    inputs:
+      network_mode:
+        description: Network mode for this run
+        type: choice
+        default: runner
+        options:
+          - runner
+          - direct
 
 jobs:
   crawl-availability:
@@ -12,10 +20,13 @@ jobs:
 
     env:
       PLAYWRIGHT_BROWSER_CHANNEL: chrome
-      # Bypass the runner's local proxy when this job runs on a direct connection.
-      no_proxy: '*'
 
     steps:
+      - name: Use direct network
+        if: ${{ inputs.network_mode == 'direct' }}
+        shell: bash
+        run: printf '%s\n' 'no_proxy=*' >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@v4
 
