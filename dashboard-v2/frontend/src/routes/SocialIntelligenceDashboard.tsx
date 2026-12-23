@@ -33,6 +33,8 @@ const addDays = (day: string, n: number) => { const date = new Date(`${day}T00:0
 const fmt = (n: number | null | undefined) => n == null ? "—" : n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1)}K` : String(Math.round(n));
 const titleCase = (text: string) => text.replace(/(^|\s)([a-z])/g, (_m, a: string, b: string) => a + b.toUpperCase()).replace(/\bRs\.?/gi, "Rs").replace(/\bBdt\b/g, "BDT").replace(/\bPkr\b/g, "PKR").replace(/\bTk\b/g, "Tk").replace(/\bEmi\b/g, "EMI");
 
+const rangeLabel = (from: string, to: string) => from === to ? shortDate(to) : `${shortDate(from)} – ${shortDate(to)}`;
+
 function Dot({ brand }: { brand: string }) { return <i className="sv-dot" style={{ background: color(brand) }} />; }
 
 function Seg<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string; disabled?: boolean }[]; onChange: (value: T) => void }) {
@@ -42,7 +44,7 @@ function Seg<T extends string | number>({ label, value, options, onChange }: { l
 function FilterBar({ market, period, markets, periods, onMarket, onPeriod, range, children }: { market: Market; period: number; markets: Market[]; periods: number[]; onMarket: (m: Market) => void; onPeriod: (p: number) => void; range?: string; children?: React.ReactNode }) {
   return <div className="sv-bar">
     <Seg label="Market" value={market} options={markets.map((m) => ({ value: m, label: MARKET_NAME[m] }))} onChange={onMarket} />
-    <Seg label="Period" value={period} options={periods.map((p) => ({ value: p, label: p ? `${p} days` : "All time" }))} onChange={onPeriod} />
+    <Seg label="Period" value={period} options={periods.map((p) => ({ value: p, label: p === 1 ? "Latest day" : p ? `${p} days` : "All time" }))} onChange={onPeriod} />
     {children}
     {range && <span className="sv-range">{range}</span>}
   </div>;
@@ -222,7 +224,7 @@ function CreativesModule({ rows, end, first, onOpen }: { rows: SocialGtmRow[]; e
   const top10 = [...list].sort((a, b) => key(b) - key(a) || engagement(b) - engagement(a)).slice(0, 10);
   return <section className="sv-mod">
     <header><span className="sv-kicker">③ Top 10 creatives</span><h2>Best-performing posts</h2></header>
-    <FilterBar market={market} period={period} markets={["PK", "BD"]} periods={[7, 14, 28]} onMarket={setMarket} onPeriod={setPeriod} range={`${shortDate(addDays(end, -period + 1))} – ${shortDate(end)}`}>
+    <FilterBar market={market} period={period} markets={["PK", "BD"]} periods={[1, 7, 14, 28]} onMarket={setMarket} onPeriod={setPeriod} range={rangeLabel(addDays(end, -period + 1), end)}>
       <Seg label="Channel" value={group} options={[{ value: "video" as Group, label: "TikTok + YouTube" }, { value: "feed" as Group, label: "FB + IG + X" }]} onChange={(g) => { setGroup(g); setAng("All"); if (g === "feed") setRank("likes"); }} />
       <Seg label="Rank by" value={rank} options={[{ value: "views" as const, label: "Views", disabled: !isVideo }, { value: "likes" as const, label: "Likes" }]} onChange={setRank} />
     </FilterBar>
@@ -264,7 +266,7 @@ function PromoModule({ rows, end, first, onOpen }: { rows: SocialGtmRow[]; end: 
   const change = <T,>(setter: (v: T) => void) => (v: T) => { setter(v); setKind("All"); };
   return <section className="sv-mod">
     <header><span className="sv-kicker">④ Promo tracker</span><h2>Price and bundle offers from brands</h2></header>
-    <FilterBar market={market} period={period} markets={["PK", "BD", "All"]} periods={[7, 14, 28, 0]} onMarket={change(setMarket)} onPeriod={change(setPeriod)} range={`${shortDate(period ? addDays(end, -period + 1) : first)} – ${shortDate(end)}`} />
+    <FilterBar market={market} period={period} markets={["PK", "BD", "All"]} periods={[1, 7, 14, 28, 0]} onMarket={change(setMarket)} onPeriod={change(setPeriod)} range={rangeLabel(period ? addDays(end, -period + 1) : first, end)} />
     <div className="sv-sum"><div><small>Offers spotted</small><strong>{all.length}</strong></div><div><small>Brands promoting</small><strong>{new Set(all.map((o) => o.b)).size}</strong></div><div><small>Price cuts / cashback</small><strong style={{ color: "#ef7d3c" }}>{counts.price ?? 0}</strong></div><div><small>Gifts &amp; bundles</small><strong style={{ color: "#ef7d3c" }}>{counts.gift ?? 0}</strong></div></div>
     <div className="sv-chips">{[["All", "All"] as [string, string], ...KINDS.filter(([k]) => counts[k])].map(([k, label]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{label}{k !== "All" && ` · ${counts[k]}`}</button>)}</div>
     <div className="sv-pgrid">{list.length ? list.map((o) => { const vals = o.val.map(titleCase); const via = [...o.src].filter((s) => s !== "Brand"); return <article key={o.key} className={`sv-pc k-${o.kind}`} role="button" tabIndex={0} onClick={() => onOpen(o.id, o.ids)} onKeyDown={(e) => { if (e.key === "Enter") onOpen(o.id, o.ids); }}>
