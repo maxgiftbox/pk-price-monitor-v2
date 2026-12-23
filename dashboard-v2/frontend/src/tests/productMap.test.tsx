@@ -48,7 +48,7 @@ test('renders the map with MRP only and switches market', async () => {
   expect(screen.getByRole('link', { name: 'Price Map' })).toHaveAttribute('href', '/products/map');
   expect(screen.getByText('A100C')).toBeInTheDocument();
   expect(screen.getByText('27k–33k')).toBeInTheDocument();
-  expect(screen.getByText(/1 SKU without any MRP/)).toBeInTheDocument();
+  expect(screen.queryByText(/without any MRP/)).not.toBeInTheDocument();
   fireEvent.pointerEnter(screen.getByText('Y05').closest('.pm-card')!);
   expect(screen.getByText(/MRP Rs 52,999 \* PriceOye/)).toBeInTheDocument();
   expect(screen.queryByText(/52,998/)).not.toBeInTheDocument();

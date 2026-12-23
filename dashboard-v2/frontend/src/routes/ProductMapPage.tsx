@@ -243,7 +243,6 @@ export function ProductMapPage() {
   if (query.isError || !query.data) return <div className="error-panel"><p>Product map data is temporarily unavailable.</p><button onClick={() => query.refetch()}>Retry</button></div>;
 
   const data = query.data;
-  const missing = data.missing.filter(m => m.market === market).length;
   const toggleBrand = (b: string) => {
     const all = counts.map(([x]) => x);
     const next = new Set(off);
@@ -312,8 +311,6 @@ export function ProductMapPage() {
           </div>;
         })}
       </div>
-      <p className="pm-note"><b>*</b> MRP from {market === 'PK' ? 'PriceOye' : 'Pickaboo'} — Daraz Original Price not captured on this date. &nbsp;<b className="h">†</b> Last Daraz Original Price within {data.lookbackDays} days (date on hover).
-        {missing > 0 && <> &nbsp;{missing} SKU{missing > 1 ? 's' : ''} without any MRP are not shown.</>}</p>
     </section>
 
     <section className="pm-panel">
