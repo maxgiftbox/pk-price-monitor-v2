@@ -25,7 +25,7 @@ export type WeeklyBrief = {
   daily_reviews: { date: string; count: number; peak: boolean }[];
   topics: { label: string; cur: number; prev: number; emphasis: boolean }[];
   brands: WeeklyBrandBrief[];
-  market: { category: string; account: string; date: string; summary: string; url: string }[];
+  market: { category: string; account: string; date: string; summary: string; url: string; heading?: string; intro?: string; body?: string }[];
   display_mode: 'share' | 'count';
   meta: { consumerStale: boolean; socialStale: boolean; cacheGeneratedAt: string };
 };

@@ -220,6 +220,28 @@ def _brand_payloads(consumer: pd.DataFrame, cur_reviews: pd.DataFrame, prev_revi
     return payloads
 
 
+def _full_text(value: Any, limit: int = 6000) -> str:
+    """The whole text with its line breaks. Only very long articles are cut."""
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return ""
+    text = html.unescape(str(value)).strip()
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + " …"
+
+
+def _market_detail(title: Any, summary: Any, content: Any) -> dict[str, str]:
+    """Heading, intro and body for the detail panel, without repeating a sentence between them."""
+    title, summary, content = _full_text(title), _full_text(summary), _full_text(content)
+    body = content or summary
+    # Many posts have no headline: the stored title is then just a sentence of the post.
+    heading = title if title and title.rstrip(".… ") not in body else _first_sentence(body, 300).strip()
+    # The summary adds something only when the post does not contain it, e.g. a Bangla or Urdu post.
+    opening = _first_sentence(summary, 300).strip().rstrip("…")
+    intro = summary if opening and opening not in re.sub(r"\s+", " ", body) else ""
+    if heading and body.startswith(heading):
+        body = body[len(heading):].strip()
+    return {"heading": heading, "intro": intro, "body": body}
+
+
 def _market(frame: pd.DataFrame) -> list[dict[str, Any]]:
     filtered = frame[~frame["category"].astype(str).str.casefold().isin(EXCLUDED_MARKET_CATEGORIES) & ~frame["account_type"].astype(str).str.casefold().eq("brand")].copy()
     items: list[dict[str, Any]] = []
@@ -233,7 +255,7 @@ def _market(frame: pd.DataFrame) -> list[dict[str, Any]]:
         if any(_similar(words, other) for other in seen):
             continue  # the same story from another outlet
         seen.append(words)
-        items.append({"category": row.category, "account": row.account_name, "date": pd.Timestamp(row.published_at).date().isoformat(), "summary": summary, "url": row.source_url})
+        items.append({"category": row.category, "account": row.account_name, "date": pd.Timestamp(row.published_at).date().isoformat(), "summary": summary, "url": row.source_url, **_market_detail(row.title, row.content_summary, getattr(row, "content", ""))})
         if len(items) == 6:
             break
     return items

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 
+import { SidePanel } from '../components/SidePanel';
 import { weeklyBriefApi } from '../lib/api';
 import type { BriefExecutiveItem, WeeklyBrandBrief, WeeklyBrief } from '../types/weeklyBrief';
 
@@ -102,8 +103,21 @@ function Topics({ data }: { data: WeeklyBrief }) {
   return <section className="exec-card topics-card"><div className="exec-eyebrow">WHAT BUYERS MENTIONED</div><h2>Reviews mentioning each topic</h2>{data.topics.length ? <table><thead><tr><th>Topic</th><th>This week</th><th>Last week</th></tr></thead><tbody>{data.topics.map(item => <tr className={`${item.emphasis ? 'emphasis ' : ''}${item.label.startsWith('Repeated') ? 'quality' : ''}`} key={item.label}><td>{item.label}</td><td>{item.cur}</td><td>{item.prev}</td></tr>)}</tbody></table> : <p className="exec-empty">No tracked topics appeared this week or last week.</p>}<footer>Keyword match on review text. Read as direction, not exact counts.</footer></section>;
 }
 
-function Market({ data }: { data: WeeklyBrief }) {
-  return <section className="exec-card market-card"><header><div><div className="exec-eyebrow">MARKET AND POLICY</div><h2>{data.market.length ? 'News that is not about one brand' : `No market or policy news captured for ${data.country_name}`}</h2></div></header>{data.market.length ? <div className="market-grid">{data.market.map((item, index) => <a key={`${item.url}-${index}`} href={item.url} target="_blank" rel="noreferrer"><small>{item.category} · {item.account} · {dateLabel(item.date)}</small><strong>{item.summary}</strong></a>)}</div> : <p className="exec-empty">All {data.totals.posts} posts are brand or product content.</p>}</section>;
+function MarketPanel({ item, onClose }: { item: WeeklyBrief['market'][number]; onClose: () => void }) {
+  const heading = item.heading || item.summary;
+  return <SidePanel label={heading} onClose={onClose}>
+    <div className="side-panel-chips"><span>{item.category}</span></div>
+    <h2>{heading}</h2>
+    <div className="side-panel-by"><b>{item.account}</b><span>{dateLabel(item.date)}</span></div>
+    {item.intro && <p className="side-panel-intro">{item.intro}</p>}
+    {item.body && <div className="side-panel-text">{item.body}</div>}
+    {item.url && <a className="side-panel-link" href={item.url} target="_blank" rel="noreferrer">Open original post ↗</a>}
+  </SidePanel>;
+}
+
+export function Market({ data }: { data: Pick<WeeklyBrief, 'market' | 'country_name' | 'totals'> }) {
+  const [open, setOpen] = useState<WeeklyBrief['market'][number] | null>(null);
+  return <section className="exec-card market-card"><header><div><div className="exec-eyebrow">MARKET AND POLICY</div><h2>{data.market.length ? 'News that is not about one brand' : `No market or policy news captured for ${data.country_name}`}</h2></div></header>{data.market.length ? <div className="market-grid">{data.market.map((item, index) => <button type="button" aria-haspopup="dialog" key={`${item.url}-${index}`} onClick={() => setOpen(item)}><small>{item.category} · {item.account} · {dateLabel(item.date)}</small><strong>{item.summary}</strong></button>)}</div> : <p className="exec-empty">All {data.totals.posts} posts are brand or product content.</p>}{open && <MarketPanel item={open} onClose={() => setOpen(null)} />}</section>;
 }
 
 function copyText(data: WeeklyBrief) {
