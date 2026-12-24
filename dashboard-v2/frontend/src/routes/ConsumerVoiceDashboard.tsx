@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Cell, Pie, PieChart, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip } from "recharts";
 
+import { SidePanel } from "../components/SidePanel";
 import { consumerVoiceApi } from "../lib/api";
-import type { ConsumerVoiceFilters } from "../types/consumerVoice";
+import type { ConsumerVoiceDashboard as ConsumerVoiceData, ConsumerVoiceFilters } from "../types/consumerVoice";
 
 const COLORS = ["#d9534f", "#e8875a", "#e0b34e", "#8cc59e", "#3fa46a"];
 const sentimentLabel = { all: "All", positive: "Positive", neutral: "Neutral", negative: "Negative" } as const;
@@ -47,6 +48,25 @@ function buildParams(filter: FilterState, section: string, extras?: Record<strin
 function Stars({ rating }: { rating: number | null }) {
   if (!rating) return <span className="not-rated">Not rated</span>;
   return <span aria-label={`${rating} stars`} className="stars">{"★★★★★".slice(0, rating)}<span>{"★★★★★".slice(rating)}</span></span>;
+}
+
+type Review = NonNullable<ConsumerVoiceData["reviews"]>[number];
+
+function ReviewPanel({ review, onClose }: { review: Review; onClose: () => void }) {
+  return <SidePanel label={`Review of ${review.productName}`} onClose={onClose}>
+    <div className="side-panel-chips"><span>{review.venture}</span><span>{review.brand}</span><span className={review.sentiment}>{sentimentLabel[review.sentiment]}</span></div>
+    <h2>{review.productName}</h2>
+    <div className="side-panel-by"><Stars rating={review.rating} />{review.date && <span>{review.date}</span>}<span>Helpful {review.upvotes}</span></div>
+    <div className="side-panel-text">{review.review || "No written review"}</div>
+    {review.tags.length > 0 && <div className="side-panel-chips">{review.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>}
+    {review.images.length > 0 && <div className="side-panel-photos">{review.images.map((image, index) => <a key={image} href={image} target="_blank" rel="noreferrer"><img src={image} alt={`Customer photo ${index + 1} of ${review.images.length}`} /></a>)}</div>}
+  </SidePanel>;
+}
+
+/** Click anywhere on the card to read the whole review; the photo strip still scrolls sideways. */
+export function ReviewCard({ review }: { review: Review }) {
+  const [open, setOpen] = useState(false);
+  return <article className="review-card">{review.images.length > 0 && <div className="review-images" onClick={() => setOpen(true)}>{review.images.map((image, index) => <img key={image} src={image} alt={`${review.productName} customer photo ${index + 1}`} loading="lazy" />)}</div>}<div className="review-body"><div className="review-top"><Stars rating={review.rating} /><span>{review.date}</span></div><h3 title={review.productName}><button type="button" className="review-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>{review.productName}</button></h3><p>{review.review || "No written review"}</p><div className="review-tags">{review.tags.slice(0, 2).map((tag) => <span key={tag}>{tag}</span>)}</div><footer><span>{review.venture} · {review.brand}</span><span>Helpful {review.upvotes}</span></footer></div>{open && <ReviewPanel review={review} onClose={() => setOpen(false)} />}</article>;
 }
 
 function MetricCard({ label, value, note, accent }: { label: string; value: string; note: string; accent: string }) {
@@ -171,7 +191,7 @@ export function ConsumerVoiceDashboard() {
     <section className="dashboard-module review-section compact-review-section">
       <SectionHeader eyebrow="Review explorer" title="Read the customer voice" count={reviewData?.meta?.filteredCount} period={windowLabel(reviewsFilter, latest, earliest)} filter={<LocalFilters label="Review explorer" value={reviewsFilter} onChange={setReviewsFilter} options={options} />} />
       <div className="review-toolbar"><div className="segments">{Object.entries(sentimentLabel).map(([key, label]) => <button key={key} className={sentiment === key ? "active" : ""} onClick={() => setSentiment(key as keyof typeof sentimentLabel)}>{label}</button>)}</div><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="recent">Most recent</option><option value="helpful">Most helpful</option></select></div>
-      {reviews.isPending ? <div className="module-loading">Loading reviews…</div> : <div className="review-grid">{reviewData?.reviews?.map((review) => <article className="review-card" key={review.id}>{review.images.length > 0 && <div className="review-images">{review.images.map((image, index) => <img key={image} src={image} alt={`${review.productName} customer photo ${index + 1}`} loading="lazy" />)}</div>}<div className="review-body"><div className="review-top"><Stars rating={review.rating} /><span>{review.date}</span></div><h3 title={review.productName}>{review.productName}</h3><p>{review.review || "No written review"}</p><div className="review-tags">{review.tags.slice(0, 2).map((tag) => <span key={tag}>{tag}</span>)}</div><footer><span>{review.venture} · {review.brand}</span><span>Helpful {review.upvotes}</span></footer></div></article>)}</div>}
+      {reviews.isPending ? <div className="module-loading">Loading reviews…</div> : <div className="review-grid">{reviewData?.reviews?.map((review) => <ReviewCard key={review.id} review={review} />)}</div>}
       {!reviews.isPending && !reviewData?.reviews?.length && <p className="empty">No reviews match the selected filters.</p>}
     </section>
   </div>;

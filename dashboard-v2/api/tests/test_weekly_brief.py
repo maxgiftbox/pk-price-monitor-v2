@@ -153,3 +153,23 @@ def test_market_items_are_about_phones_and_not_repeated():
     ])
     result = build_weekly_brief(pd.DataFrame([review("2026-11-10")]), social, week="2026-W46")
     assert [item["summary"][:20] for item in result["market"]] == ["Pakistan's used smar", "PTA lowers the regis"]
+
+
+def test_market_items_carry_the_full_text_for_the_detail_panel():
+    def news(day, title, summary, content):
+        return post(day, brand="", account_type="News / Media", category="Regulation", title=title, content_summary=summary, content=content)
+    survey = "PTA finished its telecom survey in Sindh. Coverage gaps were found.\n\nOperators &amp; dealers must fix them."
+    social = pd.DataFrame([
+        news("2026-11-11T00:00:00Z", "Coverage gaps were found.", "PTA finished its telecom survey in Sindh.", survey),
+        news("2026-11-12T00:00:00Z", "Handset tax cut - PhoneWorld", "The registration tax falls in January.", "The registration tax falls in January. Importers expect lower prices."),
+        news("2026-11-13T00:00:00Z", "5G auction", "Bangladesh sets the spectrum auction date.", "নিলামের তারিখ ঘোষণা"),
+        news("2026-11-14T00:00:00Z", "", "Smartphone assembly rose. Exports did not.", float("nan")),
+    ])
+    items = build_weekly_brief(pd.DataFrame([review("2026-11-10")]), social, week="2026-W46")["market"]
+    assert [(item["heading"], item["intro"], item["body"]) for item in items] == [
+        # the title is only a sentence of the post, so the post's own opening is the heading
+        ("PTA finished its telecom survey in Sindh.", "", "Coverage gaps were found.\n\nOperators & dealers must fix them."),
+        ("Handset tax cut - PhoneWorld", "", "The registration tax falls in January. Importers expect lower prices."),
+        ("5G auction", "Bangladesh sets the spectrum auction date.", "নিলামের তারিখ ঘোষণা"),
+        ("Smartphone assembly rose.", "", "Exports did not."),
+    ]
