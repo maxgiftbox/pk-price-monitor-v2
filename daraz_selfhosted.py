@@ -12,10 +12,12 @@ from playwright.sync_api import sync_playwright
 from playwright_runtime import launch_chromium
 
 from scraper import (
+    DARAZ_SKIPPED_ERROR,
     PRICE_DAILY_TAB,
     SHEET_NAME,
     SKU_MASTER_TAB,
     build_price_daily_row,
+    daraz_success_problem,
     ensure_price_daily_header,
     get_gspread_client,
     google_sheets_retry,
@@ -32,6 +34,9 @@ THROTTLE_SECONDS = float(os.getenv("DARAZ_THROTTLE_SECONDS", "4"))
 MAX_BACKOFF_SECONDS = float(os.getenv("DARAZ_MAX_BACKOFF_SECONDS", "120"))
 CAPTCHA_BREAKER_THRESHOLD = int(os.getenv("DARAZ_CAPTCHA_BREAKER_THRESHOLD", "3"))
 CAPTCHA_COOLDOWN_SECONDS = float(os.getenv("DARAZ_CAPTCHA_COOLDOWN_SECONDS", "300"))
+# Cool down after the first run of blocks; stop crawling Daraz after the second.
+MAX_BREAKER_OPENS = 2
+SECOND_PASS_STATUSES = {"parse_failure", "network_failure", "timeout_failure"}
 NETWORK_MAX_ATTEMPTS = 3
 NETWORK_RETRY_DELAYS = (5, 10)
 TRANSIENT_NETWORK_MARKERS = (
@@ -185,7 +190,7 @@ def print_summary(rows: List[Dict[str, Any]], statuses: List[str], summary: Dict
     print(f"BD total: {country_totals['BD']}")
     print(f"Successful: {totals['success']}")
     print(f"PDP unavailable / 404: {totals['unavailable']}")
-    print(f"CAPTCHA: {totals['captcha']}")
+    print(f"Blocked / CAPTCHA: {totals['captcha']}")
     print(f"Parse failures: {totals['parse_failure']}")
     print(f"Network failures: {totals['network_failure']}")
     print(f"Timeout failures: {totals['timeout_failure']}")
@@ -227,7 +232,8 @@ def main() -> None:
     current_batch: List[Dict[str, Any]] = []
     statuses: List[str] = []
     summary: Dict[Tuple[str, str], Dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    consecutive_captchas = 0
+    consecutive_captchas = breaker_opens = 0
+    stopped = False
     total_batches = successful_batches = failed_batches = 0
     total_records_checkpointed = total_updated = total_appended = 0
     checkpoint_write_failed = False
@@ -276,7 +282,9 @@ def main() -> None:
             try:
                 for index, row in enumerate(rows):
                     url = str(row.get("product_url", "")).strip()
-                    if url:
+                    if stopped:
+                        result = {"error_message": DARAZ_SKIPPED_ERROR, "stock_status": "unknown"}
+                    elif url:
                         result, context = crawl_daraz_with_retries(context, url, row, recover_context)
                     else:
                         result = {"error_message": "Missing product_url", "stock_status": "unknown"}
@@ -290,19 +298,57 @@ def main() -> None:
                     if len(current_batch) >= CHECKPOINT_SIZE:
                         write_checkpoint()
 
+                    if stopped:
+                        continue
                     if status == "captcha":
                         consecutive_captchas += 1
                         backoff = min(2 ** consecutive_captchas, MAX_BACKOFF_SECONDS)
                         print(f"[DARAZ] CAPTCHA detected; backing off {backoff:.0f}s (no bypass attempted).")
                         time.sleep(backoff)
                         if consecutive_captchas >= CAPTCHA_BREAKER_THRESHOLD:
+                            breaker_opens += 1
+                            if breaker_opens >= MAX_BREAKER_OPENS:
+                                stopped = True
+                                print("[DARAZ] Blocked again after cooling down; skipping the remaining SKUs.")
+                                continue
                             print(f"[DARAZ] Circuit breaker open; cooling down {CAPTCHA_COOLDOWN_SECONDS:.0f}s.")
                             time.sleep(CAPTCHA_COOLDOWN_SECONDS)
                             consecutive_captchas = 0
-                    else:
+                    elif status == "success":
+                        # Not reset by 404 pages: those load even while prices are blocked.
                         consecutive_captchas = 0
                     if index + 1 < len(rows):
                         time.sleep(THROTTLE_SECONDS + random.uniform(0, 1.5))
+
+                # Slow connections leave a few SKUs without a price; try those once more.
+                missed = [] if stopped else [
+                    index for index, status in enumerate(statuses) if status in SECOND_PASS_STATUSES
+                ]
+                recovered = 0
+                if missed:
+                    print(f"[SECOND PASS] Retrying {len(missed)} SKU(s) without a price.")
+                for index in missed:
+                    time.sleep(THROTTLE_SECONDS + random.uniform(0, 1.5))
+                    row = rows[index]
+                    result, context = crawl_daraz_with_retries(
+                        context, str(row.get("product_url", "")).strip(), row, recover_context
+                    )
+                    status = classify_result(result)
+                    if status == "captcha":
+                        print("[SECOND PASS] Blocked by Daraz; stopping.")
+                        break
+                    if status != "success":
+                        continue
+                    recovered += 1
+                    key = (str(row.get("country", "")).strip().upper(), str(row.get("brand", "")).strip())
+                    summary[key][statuses[index]] -= 1
+                    summary[key][status] += 1
+                    statuses[index] = status
+                    current_batch.append(build_price_daily_row(row, result))
+                    if len(current_batch) >= CHECKPOINT_SIZE:
+                        write_checkpoint()
+                if missed:
+                    print(f"[SECOND PASS] Recovered {recovered} of {len(missed)}.")
             finally:
                 if current_batch and not checkpoint_write_failed:
                     write_checkpoint()
@@ -317,6 +363,16 @@ def main() -> None:
     print(f"Daraz daily upsert complete: {total_updated} updated, {total_appended} appended.")
     write_summary(summary)
     print_summary(rows, statuses, summary)
+
+    # Checked last, so every price that was found is already saved.
+    problem = daraz_success_problem(
+        success=statuses.count("success"),
+        unavailable=statuses.count("unavailable"),
+        total=len(statuses),
+    )
+    if problem:
+        print(f"::error title=Daraz price crawl::{problem}.")
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
