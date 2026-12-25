@@ -336,11 +336,12 @@ class AvailabilityCrawlerTests(unittest.TestCase):
             "venture": "PK", "brand_name": "Apple", "product_id": "100",
             "daraz_sku": "100_PK-999", "short_item_eng_name": "Phone 256GB",
             "color": "Blue", "Category": "Mobile", "url_daraz": "https://daraz.pk/i100-s999.html",
-            "L90 Product Transaction Flag": "Yes",
+            "L30 GIS": 3, "L30 GMV": 450, "L30 SKU Transaction Flag": "Yes",
         }
         verified = build_row(source, {"stock_status": "active", "final_url": "https://daraz.pk/i100-s999.html"}, "run", "now")
         redirected = build_row(source, {"stock_status": "active", "final_url": "https://daraz.pk/i100-s888.html"}, "run", "now")
         self.assertEqual(verified["availability_status"], "available")
+        self.assertEqual((verified["l30_gis"], verified["l30_gmv"], verified["l30_sku_transaction_flag"]), (3, 450, "Yes"))
         self.assertTrue(verified["selected_sku_verified"])
         self.assertEqual(redirected["availability_status"], "unknown")
         self.assertEqual(redirected["status_reason"], "variant_not_verified")

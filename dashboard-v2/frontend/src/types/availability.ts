@@ -1,5 +1,4 @@
 export type AvailabilityStatus = 'available' | 'unavailable' | 'unknown';
-export type AvailabilityPriority = 'high' | 'standard';
 
 export interface AvailabilitySummary {
   products: number;
@@ -8,7 +7,7 @@ export interface AvailabilitySummary {
   unavailable: number;
   unknown: number;
   availabilityRate: number | null;
-  highPriorityUnavailable: number;
+  unavailableWithL30Sales: number;
 }
 
 export interface AvailabilityRow {
@@ -26,8 +25,10 @@ export interface AvailabilityRow {
   status: AvailabilityStatus;
   statusReason: string;
   selectedSkuVerified: boolean;
-  l90Gmv: number | string | null;
-  priority: AvailabilityPriority;
+  l30Gis: number | null;
+  l30Gmv: number | null;
+  /** From the L30 SKU Transaction Flag; null when the flag is not filled in. */
+  hasL30Sales: boolean | null;
 }
 
 export interface AvailabilityBrand extends AvailabilitySummary { brand: string }
@@ -42,7 +43,6 @@ export interface AvailabilityDashboard {
     brands: string[];
     categories: string[];
     statuses: AvailabilityStatus[];
-    priorities: AvailabilityPriority[];
   };
   meta: {
     dataAsOf: string | null;

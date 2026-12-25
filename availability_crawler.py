@@ -53,9 +53,9 @@ AVAILABILITY_COLUMNS = [
     "availability_status",
     "status_reason",
     "selected_sku_verified",
-    "l90_gis",
-    "l90_gmv",
-    "l90_product_transaction_flag",
+    "l30_gis",
+    "l30_gmv",
+    "l30_sku_transaction_flag",
 ]
 
 RUN_LOG_COLUMNS = [
@@ -704,9 +704,9 @@ def build_row(source: Dict[str, Any], result: Dict[str, Any], run_id: str, crawl
         "availability_status": status,
         "status_reason": reason,
         "selected_sku_verified": verified,
-        "l90_gis": source.get("L90 GIS", ""),
-        "l90_gmv": source.get("L90 GMV", ""),
-        "l90_product_transaction_flag": str(source.get("L90 Product Transaction Flag", "")).strip(),
+        "l30_gis": source.get("L30 GIS", ""),
+        "l30_gmv": source.get("L30 GMV", ""),
+        "l30_sku_transaction_flag": str(source.get("L30 SKU Transaction Flag", "")).strip(),
     }
 
 

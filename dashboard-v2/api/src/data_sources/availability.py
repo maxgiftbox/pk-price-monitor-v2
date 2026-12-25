@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 import time
@@ -21,6 +22,51 @@ SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets.readonly",
     "https://www.googleapis.com/auth/drive.readonly",
 ]
+
+SALES_TAB = "drz_sku_virants"
+SALES_COLUMNS = {
+    "L30 GIS": "l30_gis",
+    "L30 GMV": "l30_gmv",
+    "L30 SKU Transaction Flag": "l30_sku_transaction_flag",
+}
+
+logger = logging.getLogger(__name__)
+
+
+def _number(value: object) -> float | None:
+    """Parse a sheet number such as ``1,125``; blanks and ``-`` mean no value."""
+    parsed = pd.to_numeric(str(value).replace(",", "").strip(), errors="coerce")
+    return None if pd.isna(parsed) else float(parsed)
+
+
+def attach_l30_sales(rows: pd.DataFrame, values: list[list[str]] | None) -> pd.DataFrame:
+    """Add last-30-day sales per SKU from the source tab.
+
+    Sales are maintained by hand in the source tab, so reading them from there
+    shows an update without waiting for the next availability crawl. When the
+    tab or its columns are missing, the values the crawler copied are kept.
+    """
+    rows = rows.copy()
+    header = [str(cell).strip() for cell in values[0]] if values else []
+    if {"daraz_sku", *SALES_COLUMNS}.issubset(header):
+        sku_index = header.index("daraz_sku")
+        sales = {
+            str(record[sku_index]).strip(): record
+            for record in values[1:]
+            if str(record[sku_index]).strip()
+        }
+        skus = rows["daraz_sku"].astype(str).str.strip()
+        for source, target in SALES_COLUMNS.items():
+            index = header.index(source)
+            rows[target] = [sales[sku][index] if sku in sales else "" for sku in skus]
+    else:
+        logger.warning("L30 sales columns not found in %s; using crawl snapshot values", SALES_TAB)
+        for target in SALES_COLUMNS.values():
+            if target not in rows:
+                rows[target] = ""
+    for column in ("l30_gis", "l30_gmv"):
+        rows[column] = pd.Series([_number(value) for value in rows[column]], index=rows.index, dtype="float64")
+    return rows
 
 
 class AvailabilityRepository:
@@ -49,10 +95,15 @@ class AvailabilityRepository:
             "run_id", "crawled_at", "venture", "brand_name", "product_id",
             "daraz_sku", "short_item_eng_name", "color", "category",
             "url_daraz", "availability_status", "status_reason",
-            "l90_product_transaction_flag",
         }
         if rows.empty or not required.issubset(rows.columns):
             raise DataSourceUnavailable("Availability snapshot is missing or incomplete")
+        try:
+            sales_values = sheet.worksheet(SALES_TAB).get_all_values()
+        except gspread.exceptions.GSpreadException:
+            logger.warning("Could not read %s", SALES_TAB, exc_info=True)
+            sales_values = None
+        rows = attach_l30_sales(rows, sales_values)
         rows["availability_status"] = rows["availability_status"].astype(str).str.strip().str.lower()
         rows["brand_name"] = rows["brand_name"].map(canonical_brand)
         rows["crawled_at"] = pd.to_datetime(rows["crawled_at"], errors="coerce", utc=True)
