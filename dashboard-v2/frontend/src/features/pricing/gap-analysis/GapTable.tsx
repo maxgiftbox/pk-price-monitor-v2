@@ -339,11 +339,9 @@ export function GapTable({
             .map((row) => (
 
               <tr
-                key={
-                  row.original.productId +
-                  "-" +
-                  row.original.competitorPlatform
-                }
+                // Not productId: it is not unique (S26 and S26+ share one), and
+                // duplicate keys leave old rows on screen when results change.
+                key={row.id}
                 className="
                   border-b
                   hover:bg-slate-50
