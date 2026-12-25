@@ -26,14 +26,14 @@ const data: DashboardData = {
   meta: { dataAsOf: '2026-10-25T10:00:00Z', cacheGeneratedAt: '2026-10-25T10:00:00Z', stale: false, coverage: 5 },
 };
 
-test('keeps brand overview global while monitor defaults to PK issues and supports hover, PDP, and matrix expansion', async () => {
+test('keeps brand overview global while monitor defaults to all PK products and supports hover, PDP, and matrix expansion', async () => {
   vi.spyOn(availabilityApi, 'dashboard').mockResolvedValue(data);
   render(<QueryClientProvider client={new QueryClient()}><AvailabilityDashboard /></QueryClientProvider>);
   await waitFor(() => expect(screen.getByText('Today by country and brand')).toBeInTheDocument());
   expect(screen.getByText(/25 Oct 2026/)).toBeInTheDocument();
   expect(screen.getAllByText('1 Brands')).toHaveLength(3);
   expect(screen.getByText('Galaxy S26 Ultra 12GB 256GB')).toBeInTheDocument();
-  expect(screen.queryByText('Galaxy A57 8GB 128GB')).not.toBeInTheDocument();
+  expect(screen.getByText('Galaxy A57 8GB 128GB')).toBeInTheDocument();
   const productRow = screen.getByText('Galaxy S26 Ultra 12GB 256GB').closest('article')!;
   const unavailableBlock = screen.getByLabelText('1_PK-2: Unavailable');
   expect(unavailableBlock).toHaveAttribute('href', 'https://daraz.test/2');
@@ -41,15 +41,15 @@ test('keeps brand overview global while monitor defaults to PK issues and suppor
   expect(screen.getByText('1_PK-2')).toBeInTheDocument();
   fireEvent.click(within(productRow).getByRole('button', { name: /Matrix/ }));
   expect(within(productRow).getByText('Memory / Color')).toBeInTheDocument();
-  fireEvent.change(screen.getByDisplayValue('Issues Only'), { target: { value: 'all' } });
-  expect(screen.getByText('Galaxy A57 8GB 128GB')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Availability'), { target: { value: 'issues' } });
+  expect(productRow).toBeInTheDocument();
+  expect(screen.queryByText('Galaxy A57 8GB 128GB')).not.toBeInTheDocument();
 });
 
 test('totals L30D sales per product and filters whole products by sales', async () => {
   vi.spyOn(availabilityApi, 'dashboard').mockResolvedValue({ ...data, rows: [...rows, row({ darazSku: '1_PK-3', color: 'White', l30Gis: 3, l30Gmv: 1500 })] });
   render(<QueryClientProvider client={new QueryClient()}><AvailabilityDashboard /></QueryClientProvider>);
-  fireEvent.change(await screen.findByDisplayValue('Issues Only'), { target: { value: 'all' } });
-  const sales = screen.getByLabelText('L30D Sales');
+  const sales = await screen.findByLabelText('L30D Sales');
 
   fireEvent.change(sales, { target: { value: 'with' } });
   const sold = screen.getByText('Galaxy S26 Ultra 12GB 256GB').closest('article')!;

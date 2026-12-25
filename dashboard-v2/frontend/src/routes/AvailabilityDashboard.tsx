@@ -96,7 +96,7 @@ export function AvailabilityDashboard() {
   const [brand, setBrand] = useState('');
   const [productSearch, setProductSearch] = useState('');
   const [sales, setSales] = useState<SalesFilter>('all');
-  const [availability, setAvailability] = useState<'issues' | 'all'>('issues');
+  const [availability, setAvailability] = useState<'issues' | 'all'>('all');
   const query = useQuery({ queryKey: ['availability-dashboard-all'], queryFn: () => availabilityApi.dashboard(new URLSearchParams()) });
   const data = query.data;
   const allRows = data?.rows ?? [];
@@ -124,7 +124,7 @@ export function AvailabilityDashboard() {
       <label><span>Brand</span><select value={brand} onChange={event => setBrand(event.target.value)}><option value="">All Brands</option>{brandOptions.map(value => <option key={value}>{value}</option>)}</select></label>
       <label className="monitor-search"><span>Product Name</span><input value={productSearch} onChange={event => setProductSearch(event.target.value)} placeholder="Search product name" /></label>
       <label><span>L30D Sales</span><select value={sales} onChange={event => setSales(event.target.value as SalesFilter)}><option value="all">All</option><option value="with">With Sales</option><option value="without">No Sales</option></select></label>
-      <label><span>Availability</span><select value={availability} onChange={event => setAvailability(event.target.value as 'issues' | 'all')}><option value="issues">Issues Only</option><option value="all">All</option></select></label>
+      <label><span>Availability</span><select value={availability} onChange={event => setAvailability(event.target.value as 'issues' | 'all')}><option value="all">All</option><option value="issues">Issues Only</option></select></label>
     </div><div className="product-monitor-head"><span>Product Name</span><span>Variants</span><span>Available</span><span>Unavailable</span><span>Unknown</span><span>L30D GIS</span><span>L30D GMV</span><span>Availability Overview</span><span>Action</span></div><div className="product-monitor-list">{visibleProducts.map(product => <ProductMonitorRow key={product.key} group={product} />)}</div>{!visibleProducts.length && <div className="availability-empty">No products match the selected filters.</div>}</section>
   </div>;
 }
