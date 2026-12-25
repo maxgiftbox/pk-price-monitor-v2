@@ -574,6 +574,7 @@ def pricing_gap(
     memory: list[str] = Query([]),
     competitor: list[str] = Query([]),
     alert: list[str] = Query([]),
+    search: str = Query("", max_length=100),
     dateFrom: str | None = None,
     dateTo: str | None = None,
     page: int = 1,
@@ -591,6 +592,7 @@ def pricing_gap(
             "memory": memory,
             "competitor": competitor,
             "alert": alert,
+            "search": search,
             "date_from": dateFrom,
             "date_to": dateTo,
             "page": page,
@@ -599,6 +601,10 @@ def pricing_gap(
             "sort": sort,
             "direction": direction,
     }
+    if search.strip():
+        # Free text has endless variants, which would push the shared responses
+        # out of the cache. The gap table itself is cached, so this stays cheap.
+        return gap(snapshot, params, availability)
     key = _cache_key(
         "gap", snapshot, _values(country), _values(brand), _values(sku),
         _values(memory), _values(competitor), _values(alert), dateFrom, dateTo,

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from src.data_sources.google_sheets import Snapshot
 from src.domain.pricing import alert_level, calculate_gap_table, daraz_stock, daraz_stock_index, enrich_with_sku_master, prepare_price_daily_df, product_id
 from src.main import app
+from src.services.pricing import product_matches
 
 
 def authenticated_client():
@@ -226,3 +227,35 @@ def test_gap_endpoint_reads_daraz_stock_from_the_availability_snapshot():
         app.state.availability_repository = previous
     assert row["darazStock"] == "out_of_stock"
     assert row["comparisonStatus"] == "daraz_out_of_stock" and row["alert"] is None
+
+
+@pytest.mark.parametrize("search, expected", [
+    ("", True), ("  ", True), ("redmi", True), ("NOTE 14", True), ("note14", True), ("14 note", True),
+    ("note-14 pro+", True), ("pro plus", True), ("xiaomi", True), ("edm", True),
+    ("note 14 8/256", True), ("8GB/256GB", True), ("8/", True),
+    ("note 15", False), ("256", False), ("4/128", False), ("samsung note", False),
+])
+def test_product_search_matches_loosely(search, expected):
+    assert product_matches(search, "Xiaomi", "Redmi Note 14 Pro+", "8/256") == expected
+
+
+def test_product_search_does_not_match_across_the_middle_of_words():
+    assert not product_matches("y17", "Samsung", "Galaxy 17", "8/256")
+
+
+def test_gap_endpoint_search_covers_all_pages_and_combines_with_filters():
+    snap = Snapshot(prepared(), datetime.now(timezone.utc))
+    app.state.repository = type("Repo", (), {"get": lambda self: snap})()
+    client = authenticated_client()
+
+    def total(**params):
+        response = client.get("/api/pricing/gap", params={"pageSize": 1, **params})
+        assert response.status_code == 200
+        return response.json()["pagination"]["total"]
+
+    assert total() == 3
+    assert total(search="a55") == 1
+    assert total(search="xiaomi note") == 2
+    assert total(search="note 8/256") == 1
+    assert total(search="note", country="PK") == 0
+    assert total(search="nothing like this") == 0

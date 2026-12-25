@@ -5,17 +5,19 @@ import type { FilterResponse } from '../../../types/pricing';
 type Props = {
   data?: FilterResponse;
   params: URLSearchParams;
-  set: (next: URLSearchParams) => void;
+  set: (next: URLSearchParams, options?: { replace?: boolean }) => void;
 };
 
 const config = [
   ['country', 'Country', 'countries'],
   ['brand', 'Brand', 'brands'],
-  ['sku', 'SKU', 'skus'],
   ['memory', 'Memory', 'memories'],
   ['competitor', 'Competitor', 'competitors'],
   ['alert', 'Alert', 'alerts'],
 ] as const;
+
+// Wait for a pause in typing, so one word is one request.
+const SEARCH_DELAY_MS = 250;
 
 function selectionLabel(values: string[]) {
   if (values.length === 0) return 'All';
@@ -26,6 +28,9 @@ function selectionLabel(values: string[]) {
 export function Filters({ data, params, set }: Props) {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
+  const urlSearch = params.get('search') ?? '';
+  const [search, setSearch] = useState(urlSearch);
+  const appliedSearch = useRef(urlSearch);
   const options = {
     ...data?.options,
     alerts: ['Red', 'Orange', 'Green'],
@@ -51,6 +56,28 @@ export function Filters({ data, params, set }: Props) {
     };
   }, []);
 
+  // Follow the URL when it changes from outside the box (Reset, browser Back).
+  useEffect(() => {
+    if (urlSearch !== appliedSearch.current) {
+      appliedSearch.current = urlSearch;
+      setSearch(urlSearch);
+    }
+  }, [urlSearch]);
+
+  useEffect(() => {
+    const value = search.trim();
+    if (value === appliedSearch.current) return;
+    const timer = window.setTimeout(() => {
+      appliedSearch.current = value;
+      const next = new URLSearchParams(params);
+      if (value) next.set('search', value);
+      else next.delete('search');
+      next.delete('page');
+      set(next, { replace: true });
+    }, SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [search, params, set]);
+
   function changeMany(key: string, values: string[]) {
     const next = new URLSearchParams(params);
     next.delete(key);
@@ -59,25 +86,20 @@ export function Filters({ data, params, set }: Props) {
 
     if (key === 'country') {
       next.delete('brand');
-      next.delete('sku');
       next.delete('memory');
     }
-    if (key === 'brand') {
-      next.delete('sku');
-      next.delete('memory');
-    }
-    if (key === 'sku') next.delete('memory');
+    if (key === 'brand') next.delete('memory');
 
     set(next);
   }
 
   return (
-    <div className="grid gap-3 md:grid-cols-4 xl:grid-cols-8" ref={filtersRef}>
+    <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-[1fr_1fr_minmax(280px,3fr)_1fr_1fr_1fr]" ref={filtersRef}>
       {config.map(([key, label, list]) => {
         const available = (options[list] as string[]) ?? [];
         const selected = params.getAll(key);
 
-        return (
+        const dropdown = (
           <div className="text-xs font-semibold text-slate-600" key={key}>
             <span>{label}</span>
             <div className="relative mt-1">
@@ -126,8 +148,24 @@ export function Filters({ data, params, set }: Props) {
             </div>
           </div>
         );
-      })}
 
+        if (key !== 'brand') return dropdown;
+
+        return [
+          dropdown,
+          <label className="text-xs font-semibold text-slate-600" key="search">
+            <span>Product Name</span>
+            <input
+              className="mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm font-normal text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500"
+              maxLength={100}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search product name, e.g. note 14 8/256"
+              type="search"
+              value={search}
+            />
+          </label>,
+        ];
+      })}
     </div>
   );
 }

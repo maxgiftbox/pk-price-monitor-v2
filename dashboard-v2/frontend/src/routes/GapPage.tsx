@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { SortingState } from '@tanstack/react-table';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { api } from '../lib/api';
@@ -11,7 +12,6 @@ import type { FilterResponse, GapResponse } from '../types/pricing';
 const filterKeys = [
   'country',
   'brand',
-  'sku',
   'memory',
 ];
 
@@ -19,6 +19,8 @@ const filterKeys = [
 export function GapPage({ initialFilters, initialGap }: { initialFilters?: FilterResponse; initialGap?: GapResponse }) {
 
   const [params, setParams] = useSearchParams();
+  // Remounts the filters on reset, which also drops text still being typed.
+  const [resets, setResets] = useState(0);
 
 
   const filterParams = new URLSearchParams();
@@ -46,6 +48,8 @@ export function GapPage({ initialFilters, initialGap }: { initialFilters?: Filte
 
 
   const request = new URLSearchParams(params);
+  // Links saved before the SKU list became a search box must not filter unseen.
+  request.delete('sku');
 
 
   request.set(
@@ -69,6 +73,9 @@ export function GapPage({ initialFilters, initialGap }: { initialFilters?: Filte
 
     queryFn: () =>
       api.gap(request),
+
+    // Keep the table in place while the next search or page loads.
+    placeholderData: keepPreviousData,
 
     initialData: params.toString() ? undefined : initialGap,
 
@@ -205,7 +212,10 @@ export function GapPage({ initialFilters, initialGap }: { initialFilters?: Filte
 
           <button
             className="text-sm font-semibold text-blue-700"
-            onClick={() => setParams({})}
+            onClick={() => {
+              setParams({});
+              setResets((count) => count + 1);
+            }}
           >
             Reset Filters
           </button>
@@ -215,6 +225,7 @@ export function GapPage({ initialFilters, initialGap }: { initialFilters?: Filte
 
 
         <Filters
+          key={resets}
           data={filters.data}
           params={params}
           set={setParams}

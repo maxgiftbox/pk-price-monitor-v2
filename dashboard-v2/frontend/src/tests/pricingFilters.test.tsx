@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, test } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { Filters } from '../features/pricing/gap-analysis/Filters';
 import type { FilterResponse } from '../types/pricing';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const data: FilterResponse = {
   options: {
@@ -71,14 +74,45 @@ test('only keeps one dropdown open and closes it with Escape', () => {
 });
 
 test('changing a parent filter clears dependent selections and the page', () => {
-  render(<FilterHarness initial="country=pk&brand=samsung&sku=Galaxy+S26%2B&memory=8%2F256&page=3" />);
+  render(<FilterHarness initial="country=pk&brand=samsung&search=s26%2B&memory=8%2F256&page=3" />);
 
   fireEvent.click(screen.getByRole('checkbox', { name: 'bd' }));
 
   const params = new URLSearchParams(screen.getByTestId('params').textContent ?? '');
   expect(params.getAll('country')).toEqual(['pk', 'bd']);
   expect(params.has('brand')).toBe(false);
-  expect(params.has('sku')).toBe(false);
+  expect(params.get('search')).toBe('s26+');
   expect(params.has('memory')).toBe(false);
   expect(params.has('page')).toBe(false);
+});
+
+test('typing a product name filters after a pause and returns to page one', () => {
+  vi.useFakeTimers();
+  render(<FilterHarness initial="country=pk&page=3" />);
+  const box = screen.getByLabelText('Product Name');
+
+  fireEvent.change(box, { target: { value: 'no' } });
+  act(() => { vi.advanceTimersByTime(100); });
+  fireEvent.change(box, { target: { value: 'note 14 ' } });
+  act(() => { vi.advanceTimersByTime(200); });
+  expect(screen.getByTestId('params')).toHaveTextContent('country=pk&page=3');
+
+  act(() => { vi.advanceTimersByTime(100); });
+  expect(screen.getByTestId('params')).toHaveTextContent('country=pk&search=note+14');
+  expect(box).toHaveValue('note 14 ');
+
+  fireEvent.change(box, { target: { value: '' } });
+  act(() => { vi.advanceTimersByTime(300); });
+  expect(screen.getByTestId('params').textContent).toBe('country=pk');
+});
+
+test('a dropdown choice made while typing keeps both filters', () => {
+  vi.useFakeTimers();
+  render(<FilterHarness />);
+
+  fireEvent.change(screen.getByLabelText('Product Name'), { target: { value: 'hot' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'infinix' }));
+  act(() => { vi.advanceTimersByTime(300); });
+
+  expect(screen.getByTestId('params').textContent).toBe('brand=infinix&search=hot');
 });
