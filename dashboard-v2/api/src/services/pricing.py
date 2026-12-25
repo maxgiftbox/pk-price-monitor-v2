@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import re
 import threading
 from typing import Any
 
@@ -124,6 +125,43 @@ def _get_gap_frame(snapshot, availability=None):
 
 def _filter(df, column, values):
     return df[df[column].isin(values)] if values and column in df else df
+
+
+def _search_words(value):
+    """Lower-case words; "S26+" reads as "S26 plus" and "8GB/256GB" as "8/256"."""
+    text = str(value or "").casefold().replace("+", " plus ")
+    text = re.sub(r"(\d)\s*gb\b", r"\1", text)
+    return re.findall(r"[^\W_]+(?:/[^\W_]*)*", text)
+
+
+def product_matches(search, brand, model, memory):
+    """True when every typed word is found in the product.
+
+    Case, order, spaces and hyphens do not matter: "note14", "NOTE-14" and
+    "14 note" all find "Redmi Note 14". A word may be part of a name word
+    ("sung"), but one that spans several must start where a word starts, so
+    "y17" does not find "Galaxy 17". Memory is only searched by words with a
+    slash ("8/256"), so "12" finds iPhone 12 and not every 12 GB phone.
+    """
+    words = _search_words(f"{brand or ''} {model or ''}")
+    joined = ["".join(words[index:]) for index in range(len(words))]
+    memory_text = "".join(_search_words(memory))
+
+    def found(term):
+        if "/" in term and memory_text.startswith(term):
+            return True
+        return any(term in word for word in words) or any(text.startswith(term) for text in joined)
+
+    return all(found(term) for term in _search_words(search))
+
+
+def _search(df, search):
+    if not _search_words(search) or df.empty:
+        return df
+    return df[[
+        product_matches(search, brand, model, memory)
+        for brand, model, memory in zip(df["brand"], df["model"], df["memory"])
+    ]]
 
 
 def meta(snapshot):
@@ -256,6 +294,8 @@ def gap(snapshot, params, availability=None):
             frame = frame[
                 frame[col].isin(params[key])
             ]
+
+    frame = _search(frame, params.get("search"))
 
     sort_column = SORTS.get(params.get("sort"))
     if sort_column and sort_column in frame:
