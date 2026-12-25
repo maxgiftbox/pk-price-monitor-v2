@@ -5,8 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { availabilityApi } from '../lib/api';
 import type { AvailabilityRow, AvailabilityStatus } from '../types/availability';
 
-type ProductGroup = { key: string; rows: AvailabilityRow[]; available: number; unavailable: number; unknown: number; issues: number };
-type DisplayPriority = 'high' | 'medium' | 'low';
+type ProductGroup = { key: string; rows: AvailabilityRow[]; available: number; unavailable: number; unknown: number; issues: number; gis: number | null; gmv: number | null; hasSales: boolean | null };
+type SalesFilter = 'all' | 'with' | 'without';
 const statusLabel: Record<AvailabilityStatus, string> = { available: 'Available', unavailable: 'Unavailable', unknown: 'Unknown' };
 const statusRank: Record<AvailabilityStatus, number> = { available: 0, unknown: 1, unavailable: 2 };
 const countryOrder = ['PK', 'BD', 'NP'];
@@ -15,8 +15,8 @@ function formatDate(value: string | null) {
   if (!value) return 'Not available';
   return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 }
-function numeric(value: number | string | null) { const parsed = Number(String(value ?? '').replace(/,/g, '')); return Number.isFinite(parsed) ? parsed : 0; }
-function formatGmv(value: number | string | null) { const parsed = numeric(value); return parsed > 0 ? parsed.toLocaleString() : '—'; }
+function formatSales(value: number | null | undefined) { return value ? value.toLocaleString('en-US', { maximumFractionDigits: 0 }) : '—'; }
+function total(values: Array<number | null | undefined>) { const known = values.filter((value): value is number => value != null); return known.length ? known.reduce((sum, value) => sum + value, 0) : null; }
 function rate(part: number, total: number) { return total ? part / total : null; }
 function rateLabel(value: number | null) { return value == null ? 'N/A' : `${(value * 100).toFixed(1)}%`; }
 function memoryLabel(row: AvailabilityRow) {
@@ -24,9 +24,9 @@ function memoryLabel(row: AvailabilityRow) {
   const normalized = matches.map(value => value.replace(/\s+/g, '').toUpperCase());
   return normalized.length >= 2 ? normalized.slice(-2).join('+') : row.memory || normalized[0] || 'Not specified';
 }
-function displayPriority(row: AvailabilityRow): DisplayPriority {
-  if (row.priority === 'high') return 'high';
-  return numeric(row.l90Gmv) > 0 ? 'medium' : 'low';
+function productHasSales(rows: AvailabilityRow[]): boolean | null {
+  if (rows.some(row => row.hasL30Sales)) return true;
+  return rows.some(row => row.hasL30Sales === false) ? false : null;
 }
 function groupProducts(rows: AvailabilityRow[]): ProductGroup[] {
   const groups = new Map<string, AvailabilityRow[]>();
@@ -38,7 +38,7 @@ function groupProducts(rows: AvailabilityRow[]): ProductGroup[] {
     const available = productRows.filter(row => row.status === 'available').length;
     const unavailable = productRows.filter(row => row.status === 'unavailable').length;
     const unknown = productRows.filter(row => row.status === 'unknown').length;
-    return { key, rows: productRows, available, unavailable, unknown, issues: unavailable + unknown };
+    return { key, rows: productRows, available, unavailable, unknown, issues: unavailable + unknown, gis: total(productRows.map(row => row.l30Gis)), gmv: total(productRows.map(row => row.l30Gmv)), hasSales: productHasSales(productRows) };
   }).sort((a, b) => b.unavailable - a.unavailable || b.unknown - a.unknown || a.rows[0].productName.localeCompare(b.rows[0].productName));
 }
 function sortedRows(rows: AvailabilityRow[]) {
@@ -51,7 +51,7 @@ function SkuTooltip({ row, rect }: { row: AvailabilityRow; rect: DOMRect }) {
   const top = below ? rect.bottom + 8 : rect.top - 8;
   return createPortal(<div className={`sku-hover-tooltip ${below ? 'below' : 'above'}`} style={{ left, top }}>
     <strong>{row.productName}</strong><span>{memoryLabel(row)} · {row.color}</span>
-    <dl><div><dt>SKU ID</dt><dd>{row.darazSku}</dd></div><div><dt>Status</dt><dd className={row.status}>{statusLabel[row.status]}</dd></div><div><dt>Last checked</dt><dd>{formatDate(row.crawledAt)}</dd></div><div><dt>L90D GMV</dt><dd>{formatGmv(row.l90Gmv)}</dd></div></dl>
+    <dl><div><dt>SKU ID</dt><dd>{row.darazSku}</dd></div><div><dt>Status</dt><dd className={row.status}>{statusLabel[row.status]}</dd></div><div><dt>Last checked</dt><dd>{formatDate(row.crawledAt)}</dd></div><div><dt>L30D GIS</dt><dd>{formatSales(row.l30Gis)}</dd></div><div><dt>L30D GMV</dt><dd>{formatSales(row.l30Gmv)}</dd></div></dl>
   </div>, document.body);
 }
 
@@ -82,6 +82,8 @@ function ProductMonitorRow({ group }: { group: ProductGroup }) {
       <div className="monitor-count available"><strong>{group.available}</strong><span>Available</span></div>
       <div className="monitor-count unavailable"><strong>{group.unavailable}</strong><span>Unavailable</span></div>
       <div className="monitor-count unknown"><strong>{group.unknown}</strong><span>Unknown</span></div>
+      <div className="monitor-count sales"><strong>{formatSales(group.gis)}</strong><span>L30D GIS</span></div>
+      <div className="monitor-count sales"><strong>{formatSales(group.gmv)}</strong><span>L30D GMV</span></div>
       <div className="availability-bar" aria-label="Variant availability overview">{ordered.map(row => <SkuStatus key={row.darazSku} row={row} compact />)}</div>
       <button className="monitor-expand" type="button" onClick={() => setOpen(value => !value)} aria-expanded={open}>{open ? 'Hide' : 'Matrix'} <span>⌄</span></button>
     </div>
@@ -93,15 +95,16 @@ export function AvailabilityDashboard() {
   const [venture, setVenture] = useState('PK');
   const [brand, setBrand] = useState('');
   const [productSearch, setProductSearch] = useState('');
-  const [priority, setPriority] = useState<'all' | DisplayPriority>('all');
+  const [sales, setSales] = useState<SalesFilter>('all');
   const [availability, setAvailability] = useState<'issues' | 'all'>('issues');
   const query = useQuery({ queryKey: ['availability-dashboard-all'], queryFn: () => availabilityApi.dashboard(new URLSearchParams()) });
   const data = query.data;
   const allRows = data?.rows ?? [];
   const brandOptions = useMemo(() => Array.from(new Set(allRows.filter(row => row.venture === venture).map(row => row.brand))).sort(), [allRows, venture]);
-  const monitorRows = useMemo(() => allRows.filter(row => row.venture === venture && (!brand || row.brand === brand) && row.productName.toLowerCase().includes(productSearch.trim().toLowerCase()) && (priority === 'all' || displayPriority(row) === priority)), [allRows, venture, brand, productSearch, priority]);
+  const monitorRows = useMemo(() => allRows.filter(row => row.venture === venture && (!brand || row.brand === brand) && row.productName.toLowerCase().includes(productSearch.trim().toLowerCase())), [allRows, venture, brand, productSearch]);
   const monitorProducts = useMemo(() => groupProducts(monitorRows), [monitorRows]);
-  const visibleProducts = availability === 'issues' ? monitorProducts.filter(product => product.issues > 0) : monitorProducts;
+  // Sales are filtered per product, so a product keeps its SKUs that did not sell.
+  const visibleProducts = monitorProducts.filter(product => (availability === 'all' || product.issues > 0) && (sales === 'all' || product.hasSales === (sales === 'with')));
 
   if (query.isLoading) return <div className="loading-panel">Loading availability dashboard…</div>;
   if (query.isError || !data) return <div className="error-panel"><p>Availability data is temporarily unavailable.</p><button onClick={() => query.refetch()}>Retry</button></div>;
@@ -120,8 +123,8 @@ export function AvailabilityDashboard() {
       <label><span>Country</span><select value={venture} onChange={event => { setVenture(event.target.value); setBrand(''); }}><option>PK</option><option>BD</option><option>NP</option></select></label>
       <label><span>Brand</span><select value={brand} onChange={event => setBrand(event.target.value)}><option value="">All Brands</option>{brandOptions.map(value => <option key={value}>{value}</option>)}</select></label>
       <label className="monitor-search"><span>Product Name</span><input value={productSearch} onChange={event => setProductSearch(event.target.value)} placeholder="Search product name" /></label>
-      <label><span>Priority</span><select value={priority} onChange={event => setPriority(event.target.value as 'all' | DisplayPriority)}><option value="all">All</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+      <label><span>L30D Sales</span><select value={sales} onChange={event => setSales(event.target.value as SalesFilter)}><option value="all">All</option><option value="with">With Sales</option><option value="without">No Sales</option></select></label>
       <label><span>Availability</span><select value={availability} onChange={event => setAvailability(event.target.value as 'issues' | 'all')}><option value="issues">Issues Only</option><option value="all">All</option></select></label>
-    </div><div className="product-monitor-head"><span>Product Name</span><span>Variants</span><span>Available</span><span>Unavailable</span><span>Unknown</span><span>Availability Overview</span><span>Action</span></div><div className="product-monitor-list">{visibleProducts.map(product => <ProductMonitorRow key={product.key} group={product} />)}</div>{!visibleProducts.length && <div className="availability-empty">No products match the selected filters.</div>}</section>
+    </div><div className="product-monitor-head"><span>Product Name</span><span>Variants</span><span>Available</span><span>Unavailable</span><span>Unknown</span><span>L30D GIS</span><span>L30D GMV</span><span>Availability Overview</span><span>Action</span></div><div className="product-monitor-list">{visibleProducts.map(product => <ProductMonitorRow key={product.key} group={product} />)}</div>{!visibleProducts.length && <div className="availability-empty">No products match the selected filters.</div>}</section>
   </div>;
 }

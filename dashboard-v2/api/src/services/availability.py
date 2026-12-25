@@ -22,19 +22,21 @@ def _as_bool(value: Any) -> bool:
     return str(value).strip().casefold() in {"true", "yes", "1"}
 
 
-def _priority(frame: pd.DataFrame) -> pd.Series:
-    return frame["l90_product_transaction_flag"].astype(str).str.strip().str.casefold().eq("yes").map({True: "high", False: "standard"})
+def _l30_sales(frame: pd.DataFrame) -> pd.Series:
+    """``yes`` / ``no`` from the SKU transaction flag, or blank when it is not filled in."""
+    flag = frame["l30_sku_transaction_flag"].astype(str).str.strip().str.casefold()
+    return flag.where(flag.isin(["yes", "no"]), "")
 
 
 def _apply(frame: pd.DataFrame, params: dict[str, Any]) -> pd.DataFrame:
     result = frame.copy()
-    result["priority"] = _priority(result)
+    result["l30_sales"] = _l30_sales(result)
     mappings = {
         "venture": "venture",
         "brand": "brand_name",
         "category": "category",
         "status": "availability_status",
-        "priority": "priority",
+        "l30_sales": "l30_sales",
     }
     for key, column in mappings.items():
         values = {str(v).casefold() for v in params.get(key, []) if str(v).strip()}
@@ -63,7 +65,7 @@ def _counts(frame: pd.DataFrame) -> dict[str, Any]:
         "unavailable": unavailable,
         "unknown": unknown,
         "availabilityRate": available / verified_total if verified_total else None,
-        "highPriorityUnavailable": int(((frame["priority"] == "high") & (frame["availability_status"] == "unavailable")).sum()),
+        "unavailableWithL30Sales": int(((frame["l30_sales"] == "yes") & (frame["availability_status"] == "unavailable")).sum()),
     }
 
 
@@ -76,10 +78,10 @@ def dashboard(snapshot, params: dict[str, Any]) -> dict[str, Any]:
     brand_rows.sort(key=lambda row: (-row["unavailable"], -row["variants"], row["brand"].casefold()))
 
     action = frame[frame["availability_status"].isin(["unavailable", "unknown"])].copy()
-    action["_priority"] = action["priority"].eq("high").astype(int)
+    action["_sales"] = action["l30_sales"].eq("yes").astype(int)
     action["_status"] = action["availability_status"].map({"unavailable": 0, "unknown": 1}).fillna(2)
-    action["_gmv"] = pd.to_numeric(action.get("l90_gmv", 0).replace("-", 0), errors="coerce").fillna(0)
-    action = action.sort_values(["_priority", "_status", "_gmv", "brand_name"], ascending=[False, True, False, True])
+    action["_gmv"] = action["l30_gmv"].fillna(0)
+    action = action.sort_values(["_sales", "_status", "_gmv", "brand_name"], ascending=[False, True, False, True])
 
     rows = []
     for record in frame.to_dict("records"):
@@ -98,8 +100,9 @@ def dashboard(snapshot, params: dict[str, Any]) -> dict[str, Any]:
             "status": _clean(record.get("availability_status")),
             "statusReason": _clean(record.get("status_reason")),
             "selectedSkuVerified": _as_bool(record.get("selected_sku_verified")),
-            "l90Gmv": _clean(record.get("l90_gmv")),
-            "priority": _clean(record.get("priority")),
+            "l30Gis": _clean(record.get("l30_gis")),
+            "l30Gmv": _clean(record.get("l30_gmv")),
+            "hasL30Sales": {"yes": True, "no": False}.get(record["l30_sales"]),
         })
     action_skus = set(action["daraz_sku"].astype(str))
     actions = [row for row in rows if str(row["darazSku"]) in action_skus]
@@ -119,7 +122,6 @@ def dashboard(snapshot, params: dict[str, Any]) -> dict[str, Any]:
             "brands": sorted(source["brand_name"].dropna().astype(str).unique()),
             "categories": sorted(source["category"].dropna().astype(str).unique()),
             "statuses": ["available", "unavailable", "unknown"],
-            "priorities": ["high", "standard"],
         },
         "meta": {
             "dataAsOf": data_as_of.isoformat() if pd.notna(data_as_of) else None,

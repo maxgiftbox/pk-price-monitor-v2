@@ -522,7 +522,7 @@ def availability_dashboard_data(
     brand: list[str] = Query([]),
     category: list[str] = Query([]),
     status: list[str] = Query([]),
-    priority: list[str] = Query([]),
+    l30_sales: list[str] = Query([]),
     search: str = "",
 ):
     snapshot = app.state.availability_repository.get()
@@ -530,14 +530,14 @@ def availability_dashboard_data(
         "availability-dashboard",
         snapshot,
         _values(venture), _values(brand), _values(category),
-        _values(status), _values(priority), search,
+        _values(status), _values(l30_sales), search,
     )
     params = {
         "venture": venture,
         "brand": brand,
         "category": category,
         "status": status,
-        "priority": priority,
+        "l30_sales": l30_sales,
         "search": search,
     }
     return app.state.response_cache.get_or_compute(
