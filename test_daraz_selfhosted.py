@@ -1,8 +1,13 @@
+import contextlib
+import io
 import unittest
 from unittest.mock import MagicMock, patch
 
 import gspread
 import requests
+
+import daraz_selfhosted
+import scraper
 
 from daraz_selfhosted import (
     CHECKPOINT_SIZE,
@@ -12,8 +17,12 @@ from daraz_selfhosted import (
     upsert_daraz_rows,
 )
 from scraper import (
+    DARAZ_BLOCKED_ERROR,
+    DARAZ_SKIPPED_ERROR,
     GOOGLE_SHEETS_MAX_ATTEMPTS,
     PRICE_DAILY_COLUMNS,
+    daraz_success_problem,
+    extract_daraz_product_price,
     google_sheets_retry,
     parse_daraz,
     reset_google_sheets_connection_pool,
@@ -313,6 +322,163 @@ class DarazUnavailablePageTests(unittest.TestCase):
 
         self.assertEqual(result["error_message"], "Daraz PDP unavailable / 404")
         extract_price.assert_not_called()
+
+
+class FakePricePage:
+    """Shows a price (or the block notice) only after some simulated waiting."""
+
+    def __init__(self, price_after=None, blocked_after=None):
+        self.now = 0.0
+        self.price_after = price_after
+        self.blocked_after = blocked_after
+
+    def evaluate(self, *_args):
+        shown = self.price_after is not None and self.now >= self.price_after
+        return "Rs. 41,999" if shown else ""
+
+    def locator(self, _selector):
+        blocked = self.blocked_after is not None and self.now >= self.blocked_after
+        return MagicMock(count=lambda: int(blocked))
+
+    def wait_for_timeout(self, milliseconds):
+        self.now += milliseconds / 1000
+
+
+class DarazPriceWaitTests(unittest.TestCase):
+    def extract(self, page):
+        with patch("scraper.time.monotonic", side_effect=lambda: page.now):
+            return extract_daraz_product_price(page)[1]
+
+    def test_price_that_loads_late_is_found(self):
+        page = FakePricePage(price_after=7.5)
+        self.assertEqual(self.extract(page), 41999)
+        self.assertLess(page.now, 8.1)
+
+    def test_price_already_there_needs_no_wait(self):
+        page = FakePricePage(price_after=0)
+        self.assertEqual(self.extract(page), 41999)
+        self.assertEqual(page.now, 0)
+
+    def test_gives_up_after_the_limit(self):
+        page = FakePricePage()
+        self.assertEqual(self.extract(page), "")
+        self.assertEqual(page.now, scraper.DARAZ_PRICE_WAIT_SECONDS)
+
+    def test_block_notice_ends_the_wait(self):
+        page = FakePricePage(blocked_after=2)
+        self.assertEqual(self.extract(page), "")
+        self.assertEqual(page.now, 2)
+
+    @patch("scraper.save_daraz_price_failure_artifacts")
+    @patch("scraper.log_daraz_price_failure_debug")
+    @patch("scraper.extract_daraz_product_price", return_value=("", ""))
+    def test_blocked_page_is_reported_as_blocked(self, *_mocks):
+        for blocked, message in ((True, DARAZ_BLOCKED_ERROR), (False, "Product price not parsed")):
+            with self.subTest(blocked=blocked), patch("scraper.is_daraz_blocked", return_value=blocked):
+                result = parse_daraz(FakeDarazContext(FakeDarazPage()), "https://example.test")
+                self.assertEqual(result["error_message"], message)
+        self.assertEqual(classify_result({"error_message": DARAZ_BLOCKED_ERROR}), "captcha")
+
+    def test_coverage_ignores_404_pages(self):
+        self.assertEqual(daraz_success_problem(success=143, unavailable=53, total=221), "")
+        self.assertIn("0 of 168", daraz_success_problem(success=0, unavailable=53, total=221))
+        self.assertEqual(daraz_success_problem(success=0, unavailable=5, total=5), "")
+
+
+PRICE = {"product_price": 100, "original_price": 100, "stock_status": "active"}
+NOT_PARSED = {"error_message": "Product price not parsed"}
+NOT_FOUND = {"error_message": "Daraz PDP unavailable / 404"}
+BLOCKED = {"error_message": DARAZ_BLOCKED_ERROR}
+
+
+class DarazRunTests(unittest.TestCase):
+    """Run each crawler's main() against an in-memory sheet and scripted pages."""
+
+    def run_main(self, module, results):
+        """results maps a SKU url to the results returned on each visit (last one repeats)."""
+        skus = [
+            {"status": "active", "platform": "daraz", "country": "PK", "brand": "Example",
+             "model": url, "memory": "4/128", "product_url": url}
+            for url in results
+        ]
+        price_ws = FakeWorksheet([])
+        sku_ws = MagicMock(get_all_records=lambda: skus)
+        client = MagicMock()
+        client.open.return_value.worksheet.side_effect = (
+            lambda tab: sku_ws if tab == scraper.SKU_MASTER_TAB else price_ws
+        )
+        visits = []
+
+        def parse(_context, url, **_kwargs):
+            visits.append(url)
+            script = results[url]
+            return dict(script[min(visits.count(url), len(script)) - 1])
+
+        name = module.__name__
+        patches = [
+            patch(f"{name}.get_gspread_client", return_value=client),
+            patch(f"{name}.ensure_price_daily_header"),
+            patch(f"{name}.sync_playwright"),
+            patch(f"{name}.parse_daraz", side_effect=parse),
+            patch(f"{name}.time.sleep"),
+            patch(f"{name}.os.makedirs"),
+        ]
+        if module is daraz_selfhosted:
+            patches += [patch(f"{name}.launch_chromium"), patch(f"{name}.write_summary")]
+        output = io.StringIO()
+        exit_code = 0
+        with contextlib.ExitStack() as stack, contextlib.redirect_stdout(output):
+            for item in patches:
+                stack.enter_context(item)
+            try:
+                module.main()
+            except SystemExit as error:
+                exit_code = error.code
+        saved = {item["product_url"]: item for item in price_ws.data()}
+        return exit_code, visits, saved, output.getvalue()
+
+    def test_second_pass_fills_missed_sku_without_adding_a_row(self):
+        code, visits, saved, output = self.run_main(
+            daraz_selfhosted, {"a": [PRICE], "slow": [NOT_PARSED, NOT_PARSED, PRICE], "gone": [NOT_FOUND]}
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(visits, ["a", "slow", "slow", "gone", "slow"])
+        self.assertEqual(len(saved), 3)
+        self.assertEqual(saved["slow"]["product_price"], 100)
+        self.assertEqual(saved["slow"]["error_message"], "")
+        self.assertIn("Successful: 2", output)
+        self.assertIn("Parse failures: 0", output)
+
+    def test_low_coverage_fails_the_job_after_saving(self):
+        code, _visits, saved, output = self.run_main(
+            daraz_selfhosted, {"a": [PRICE], "b": [NOT_PARSED], "c": [NOT_PARSED]}
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(saved["a"]["product_price"], 100)
+        self.assertIn("::error", output)
+
+    def test_self_hosted_stops_when_blocked_again_after_cooldown(self):
+        results = {f"b{number}": [BLOCKED] for number in range(10)}
+        code, visits, saved, _output = self.run_main(daraz_selfhosted, results)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(visits), 6)
+        self.assertEqual(len(saved), 10)
+        self.assertEqual(saved["b9"]["error_message"], DARAZ_SKIPPED_ERROR)
+
+    def test_hosted_crawl_stops_after_three_blocks_even_with_404s_between(self):
+        results = {"b1": [BLOCKED], "g1": [NOT_FOUND], "b2": [BLOCKED], "g2": [NOT_FOUND],
+                   "b3": [BLOCKED], "b4": [BLOCKED], "b5": [BLOCKED]}
+        code, visits, saved, output = self.run_main(scraper, results)
+        self.assertEqual(code, 1)
+        self.assertEqual(visits, ["b1", "g1", "b2", "g2", "b3"])
+        self.assertEqual(saved["b3"]["error_message"], DARAZ_BLOCKED_ERROR)
+        self.assertEqual(saved["b5"]["error_message"], DARAZ_SKIPPED_ERROR)
+        self.assertIn("::error", output)
+
+    def test_hosted_crawl_with_prices_succeeds(self):
+        code, _visits, saved, _output = self.run_main(scraper, {"a": [PRICE], "gone": [NOT_FOUND]})
+        self.assertEqual(code, 0)
+        self.assertEqual(saved["a"]["product_price"], 100)
 
 
 if __name__ == "__main__":
