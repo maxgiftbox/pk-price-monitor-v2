@@ -32,6 +32,7 @@ from src.data_sources.google_sheets import (
 )
 from src.data_sources.access_analytics import AccessAnalyticsWriter, AccessEvent
 from src.services.pricing import filters, gap, meta, trend
+from src.consumer_dump import download_dump
 from src.data_sources.consumer_voice import ConsumerVoiceRepository
 from src.data_sources.availability import AvailabilityRepository
 from src.data_sources.product_features import ProductFeaturesRepository
@@ -641,6 +642,9 @@ def pricing_dashboard():
         }
 
     return app.state.response_cache.get_or_compute(key, build_dashboard)
+
+
+app.post("/api/consumer-voice/dump")(download_dump)
 
 
 @app.get("/api/consumer-voice/filters")

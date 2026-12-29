@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useRef, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Cell, Pie, PieChart, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip } from "recharts";
 
-import { consumerVoiceApi } from "../lib/api";
+import { consumerVoiceApi, resolveApiAssetUrl } from "../lib/api";
 import type { ConsumerVoiceFilters } from "../types/consumerVoice";
 
 const COLORS = ["#fb7185", "#fb923c", "#facc15", "#38bdf8", "#34d399"];
@@ -133,7 +133,7 @@ export function ConsumerVoiceDashboard() {
 
   return <div className="consumer-page compact-consumer-page">
     {hasRefreshError && <div className="refresh-warning"><span>Could not refresh all Consumer Voice modules. Showing the last successful result where available.</span><button onClick={() => { filters.refetch(); overview.refetch(); signals.refetch(); reviews.refetch(); }}>Retry</button></div>}
-    <div className="page-intro"><div><span>Consumer Voice Intelligence</span><h1>Customer experience at a glance</h1></div><p>{sourceMeta?.stale ? "Using the latest saved snapshot" : "Data Synced"}{refreshedAt ? ` - ${refreshedAt}` : ""}</p></div>
+    <div className="page-intro"><div><span>Consumer Voice Intelligence</span><h1>Customer experience at a glance</h1></div><p>{sourceMeta?.stale ? "Using the latest saved snapshot" : "Data Synced"}{refreshedAt ? ` - ${refreshedAt}` : ""}</p><DumpDownload /></div>
 
     <section className="dashboard-module overview-module">
       <SectionHeader eyebrow="Business overview" title="Ratings and experience health" count={overviewData?.meta?.filteredCount} period={windowLabel(overviewFilter, latest, earliest)} filter={<LocalFilters label="Business overview" value={overviewFilter} onChange={setOverviewFilter} options={options} />} />
@@ -175,4 +175,51 @@ export function ConsumerVoiceDashboard() {
       {!reviews.isPending && !reviewData?.reviews?.length && <p className="empty">No reviews match the selected filters.</p>}
     </section>
   </div>;
+}
+
+function DumpDownload() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function download(form: HTMLFormElement) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(resolveApiAssetUrl("/api/consumer-voice/dump"), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: new FormData(form).get("password") }),
+      });
+      if (response.status === 403) return setError("Incorrect password. Try again.");
+      if (!response.ok || !response.headers.get("content-type")?.includes("spreadsheetml")) throw new Error();
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = "Consumer_voice_dump.xlsx";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      dialog.current?.close();
+    } catch {
+      setError("Download unavailable. Please retry shortly.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const primary = { background: "#0665df", color: "white", padding: "11px 18px", borderRadius: 12, border: 0, fontWeight: 600 };
+  return <>
+    <button style={primary} disabled={busy} onClick={() => dialog.current?.showModal()}>Dump Download</button>
+    <dialog ref={dialog} aria-label="Dump Download" style={{ margin: "auto", border: 0, borderRadius: 18, padding: 24, boxShadow: "0 10px 60px #14284433" }}
+      onClose={e => { e.currentTarget.querySelector("form")?.reset(); setError(""); }}>
+      <form style={{ display: "grid", gap: 16 }} onSubmit={e => { e.preventDefault(); void download(e.currentTarget); }}>
+        <strong>All consumer reviews · Excel</strong>
+        <label>Download password
+          <input style={{ display: "block", padding: 10, marginTop: 6, width: "100%" }} autoFocus required name="password" type="password" autoComplete="off" />
+        </label>
+        {error && <div role="alert">{error}</div>}
+        <div style={{ display: "flex", gap: 14, justifyContent: "end" }}>
+          <button type="button" onClick={() => dialog.current?.close()}>Close</button>
+          <button style={primary} disabled={busy}>{busy ? "Preparing…" : "Download XLSX"}</button>
+        </div>
+      </form>
+    </dialog>
+  </>;
 }
