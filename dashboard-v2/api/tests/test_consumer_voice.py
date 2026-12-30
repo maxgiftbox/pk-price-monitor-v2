@@ -1,3 +1,7 @@
+import io
+import zipfile
+
+
 import pandas as pd
 from datetime import datetime, timezone
 from fastapi.testclient import TestClient
@@ -211,3 +215,36 @@ def test_comment_id_is_shown_and_private_ids_never_leave_the_api(monkeypatch):
     assert [review["commentId"] for review in body["reviews"]] == [None, "PK-00001"]
     for private in ("777000", "888000", "999000"):
         assert private not in response.text
+
+
+def _download(monkeypatch, body, configured="test-only"):
+    raw = pd.DataFrame([
+        {"venture": "PK", "create_date_short": "2026-12-24", "product_id": "1", "standard_product_name": "Samsung A", "rating": 5, "review_content": "=1+1", "user_id": "777777777777", "sales_order_id": "888888888888888", "review_id": "999999999999999", "comment_id": "PK-00001"},
+        {"venture": "PK", "create_date_short": "2026-12-30", "product_id": "2", "standard_product_name": "Realme B", "rating": 1, "review_content": "Bad", "user_id": "777777777778", "sales_order_id": "888888888888889", "review_id": "999999999999998", "comment_id": "PK-00002"},
+        {"venture": "BD", "create_date_short": "2026-12-31", "product_id": "3", "standard_product_name": "Oppo C", "rating": 4, "review_content": "Good", "user_id": "777777777779", "sales_order_id": "888888888888880", "review_id": "999999999999997", "comment_id": "BD-00001"},
+    ])
+    snapshot = Snapshot(data=prepare_reviews(raw), generated_at=datetime.now(timezone.utc), stale=False)
+    monkeypatch.setitem(app.state._state, "consumer_voice_repository", type("Repo", (), {"get": lambda self: snapshot})())
+    if configured is None:
+        monkeypatch.delenv("CONSUMER_VOICE_DOWNLOAD_PASSWORD", raising=False)
+    else:
+        monkeypatch.setenv("CONSUMER_VOICE_DOWNLOAD_PASSWORD", configured)
+    return TestClient(app).post("/api/consumer-voice/download", json=body)
+
+
+def test_download_needs_the_right_password(monkeypatch):
+    assert _download(monkeypatch, {"password": "wröng"}).status_code == 401
+    assert _download(monkeypatch, {"password": ""}, configured=None).status_code == 501
+    assert _download(monkeypatch, {"password": "test-only", "dateFrom": "nonsense"}).status_code == 422
+
+
+def test_download_exports_only_matching_reviews_without_private_ids(monkeypatch):
+    response = _download(monkeypatch, {"password": "test-only", "dateFrom": "2026-12-24", "dateTo": "2026-12-30"})
+    assert response.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(response.content)) as book:
+        text = "".join(book.read(name).decode() for name in book.namelist() if name.endswith(".xml"))
+    assert "PK-00001" in text and "PK-00002" in text
+    assert "BD-00001" not in text
+    assert "=1+1" in text and "<f>" not in text
+    for private in ("review_id", "sales_order_id", "user_id", "999999999", "888888888", "777777777"):
+        assert private not in text

@@ -130,6 +130,14 @@ creates an eight-hour session by default. Override `PRICING_SESSION_SECONDS` if
 a different duration is required. Never add the real password to a frontend
 environment variable or commit it to this repository.
 
+## Consumer Voice download password
+
+The Review explorer filter has a Download button that exports the matching
+reviews to Excel. Set `CONSUMER_VOICE_DOWNLOAD_PASSWORD` on the Render service;
+downloads stay off while it is missing. The API checks the password on every
+download. The file has the comment ID but no review, order or buyer IDs. This
+repository is public: never commit the real password, or a hash of it.
+
 After both services have URLs, update `FRONTEND_ORIGINS` on Render with the
 final Vercel origin and redeploy the API. Verify `/api/health`, then open Price
 Gap Analysis in the deployed frontend and confirm browser requests target the

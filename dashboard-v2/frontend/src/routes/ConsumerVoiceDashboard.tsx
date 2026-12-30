@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Cell, Pie, PieChart, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip } from "recharts";
 
 import { SidePanel } from "../components/SidePanel";
-import { consumerVoiceApi } from "../lib/api";
+import { ApiError, consumerVoiceApi } from "../lib/api";
 import type { ConsumerVoiceDashboard as ConsumerVoiceData, ConsumerVoiceFilters } from "../types/consumerVoice";
 
 const COLORS = ["#d9534f", "#e8875a", "#e0b34e", "#8cc59e", "#3fa46a"];
@@ -86,11 +86,56 @@ function MetricCard({ label, value, note, accent }: { label: string; value: stri
   return <div className="metric-card"><div className={`metric-accent ${accent}`} /><p>{label}</p><strong>{value}</strong><span>{note}</span></div>;
 }
 
-function LocalFilters({ label, value, onChange, options }: {
+/** Exports the reviews matching the filters to Excel, after a password the server checks. */
+function DownloadReviews({ filter, sentiment, count }: { filter: FilterState; sentiment: string; count?: number }) {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const close = () => { setOpen(false); setPassword(""); setError(""); };
+  const download = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const file = await consumerVoiceApi.download({
+        password,
+        venture: filter.venture ? [filter.venture] : [],
+        brand: filter.brand ? [filter.brand] : [],
+        productId: filter.productIds ? filter.productIds.split(",") : [],
+        sentiment,
+        dateFrom: filter.dateFrom || null,
+        dateTo: filter.dateTo || null,
+      });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = `consumer_voice_${filter.dateFrom || "start"}_to_${filter.dateTo || "latest"}.xlsx`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
+      close();
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.message : "Download failed. Please try again shortly.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!open) return <button type="button" className="download-open" onClick={() => setOpen(true)}>Download</button>;
+  return <form className="download-form" onSubmit={download}>
+    <span>{count != null ? `${count.toLocaleString("en")} matching reviews · Excel` : "Matching reviews · Excel"}</span>
+    <input type="password" aria-label="Download password" placeholder="Password" autoComplete="off" autoFocus required value={password} onChange={(event) => { setPassword(event.target.value); setError(""); }} />
+    <button type="submit" className="download-open" disabled={busy || count === 0}>{busy ? "Preparing…" : "Download Excel"}</button>
+    <button type="button" onClick={close}>Cancel</button>
+    {error && <p role="alert">{error}</p>}
+  </form>;
+}
+
+function LocalFilters({ label, value, onChange, options, children }: {
   label: string;
   value: FilterState;
   onChange: (value: FilterState) => void;
   options?: ConsumerVoiceFilters["options"];
+  children?: React.ReactNode;
 }) {
   const availableProducts = options?.products.filter((product) => !value.venture || product.venture === value.venture) ?? [];
   const brands = value.venture
@@ -109,6 +154,7 @@ function LocalFilters({ label, value, onChange, options }: {
       <div className="module-filter-actions">
         <button onClick={() => onChange({ ...value, dateFrom: "", dateTo: "" })}>All time</button>
         <button onClick={() => onChange({ ...emptyFilter(), ...defaultWindow(options?.dateRange.max, options?.dateRange.min) })}>Reset</button>
+        {children}
       </div>
     </div>
   </details>;
@@ -202,7 +248,7 @@ export function ConsumerVoiceDashboard() {
     </section>
 
     <section className="dashboard-module review-section compact-review-section">
-      <SectionHeader eyebrow="Review explorer" title="Read the customer voice" count={reviewData?.meta?.filteredCount} period={windowLabel(reviewsFilter, latest, earliest)} filter={<LocalFilters label="Review explorer" value={reviewsFilter} onChange={setReviewsFilter} options={options} />} />
+      <SectionHeader eyebrow="Review explorer" title="Read the customer voice" count={reviewData?.meta?.filteredCount} period={windowLabel(reviewsFilter, latest, earliest)} filter={<LocalFilters label="Review explorer" value={reviewsFilter} onChange={setReviewsFilter} options={options}><DownloadReviews filter={reviewsFilter} sentiment={sentiment} count={reviewData?.meta?.filteredCount} /></LocalFilters>} />
       <div className="review-toolbar"><div className="segments">{Object.entries(sentimentLabel).map(([key, label]) => <button key={key} className={sentiment === key ? "active" : ""} onClick={() => setSentiment(key as keyof typeof sentimentLabel)}>{label}</button>)}</div><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="recent">Most recent</option><option value="helpful">Most helpful</option></select></div>
       {reviews.isPending ? <div className="module-loading">Loading reviews…</div> : <div className="review-grid">{reviewData?.reviews?.map((review) => <ReviewCard key={review.id} review={review} />)}</div>}
       {!reviews.isPending && !reviewData?.reviews?.length && <p className="empty">No reviews match the selected filters.</p>}

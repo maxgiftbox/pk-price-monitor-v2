@@ -9,7 +9,7 @@ import os
 import threading
 import time
 from collections import OrderedDict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
@@ -38,6 +38,7 @@ from src.data_sources.product_features import ProductFeaturesRepository
 from src.data_sources.social_intelligence import SocialIntelligenceRepository
 from src.services.consumer_voice import dashboard as consumer_voice_dashboard
 from src.services.consumer_voice import filters as consumer_voice_filters
+from src.services.consumer_voice_export import XLSX_MEDIA_TYPE, export_workbook
 from src.services.product import compare as product_compare
 from src.services.product_price import prepare_mrp_index, product_mrp
 from src.services.product import filters as product_filters
@@ -729,6 +730,45 @@ def consumer_voice_dashboard_data(
         key, lambda: consumer_voice_dashboard(snapshot.data, params)
     )
     return _with_consumer_voice_meta(payload, snapshot)
+
+
+class ConsumerVoiceDownload(BaseModel):
+    password: str
+    venture: list[str] = []
+    brand: list[str] = []
+    productId: list[str] = []
+    sentiment: str = "all"
+    dateFrom: date | None = None
+    dateTo: date | None = None
+
+
+@app.post("/api/consumer-voice/download")
+def consumer_voice_download(body: ConsumerVoiceDownload):
+    """The reviews matching the filters as an Excel file. POST keeps the password out of URLs and logs."""
+    expected = os.getenv("CONSUMER_VOICE_DOWNLOAD_PASSWORD", "")
+    if not expected:
+        return JSONResponse(
+            status_code=501,
+            content={"error": {"code": "DOWNLOAD_NOT_CONFIGURED", "message": "Download is not configured."}},
+        )
+    if not hmac.compare_digest(body.password.encode(), expected.encode()):
+        return JSONResponse(
+            status_code=401,
+            content={"error": {"code": "INVALID_PASSWORD", "message": "Incorrect password."}},
+        )
+    snapshot = app.state.consumer_voice_repository.get()
+    content = export_workbook(snapshot.data, {
+        "venture": body.venture,
+        "brand": body.brand,
+        "product_id": body.productId,
+        "sentiment": body.sentiment,
+        "date_from": body.dateFrom,
+        "date_to": body.dateTo,
+    })
+    return Response(content, media_type=XLSX_MEDIA_TYPE, headers={
+        "Content-Disposition": 'attachment; filename="consumer_voice.xlsx"',
+        "Cache-Control": "no-store",
+    })
 
 
 def _with_consumer_voice_meta(payload, snapshot):
