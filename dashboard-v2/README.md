@@ -135,8 +135,10 @@ environment variable or commit it to this repository.
 The Review explorer filter has a Download button that exports the matching
 reviews to Excel. Set `CONSUMER_VOICE_DOWNLOAD_PASSWORD` on the Render service;
 downloads stay off while it is missing. The API checks the password on every
-download. The file has the comment ID but no review, order or buyer IDs. This
-repository is public: never commit the real password, or a hash of it.
+download and pauses downloads after 20 wrong passwords in 15 minutes. The file
+has every column of the sheet, including review, order and buyer IDs, which no
+other endpoint returns, so share the password only with people who may see them.
+This repository is public: never commit the real password, or a hash of it.
 
 After both services have URLs, update `FRONTEND_ORIGINS` on Render with the
 final Vercel origin and redeploy the API. Verify `/api/health`, then open Price

@@ -170,6 +170,7 @@ export const consumerVoiceApi = {
       body: JSON.stringify(body),
     });
     if (response.status === 401) throw new ApiError("Incorrect password.", 401);
+    if (response.status === 429) throw new ApiError("Too many wrong passwords. Try again in 15 minutes.", 429);
     if (response.status === 501) throw new ApiError("Download is not set up on the server yet.", 501);
     if (!response.ok) throw new ApiError("Download failed. Please try again shortly.", response.status);
     return response.blob();

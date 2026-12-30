@@ -1,4 +1,4 @@
-"""Excel export of the reviews that match the Review explorer filters."""
+"""Excel export of the sheet rows that match the Review explorer filters."""
 from __future__ import annotations
 
 import io
@@ -7,56 +7,41 @@ from typing import Any
 import pandas as pd
 import xlsxwriter
 
+from src.domain.consumer_voice import prepare_reviews
 from src.services.consumer_voice import _filter
 
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
-# (header, column in the prepared data, width). Review, order and buyer IDs are
-# not in the prepared data at all; comment_id is how a review is looked up.
-COLUMNS = [
-    ("comment_id", "comment_id", 12),
-    ("venture", "venture", 8),
-    ("create_date", "created_at", 12),
-    ("product_id", "product_id", 14),
-    ("standard_product_name", "product_name", 36),
-    ("brand", "brand", 12),
-    ("type", "type", 12),
-    ("review_status", "review_status", 13),
-    ("rating", "rating", 8),
-    ("product_rating", "product_rating", 14),
-    ("seller_rating", "seller_rating", 13),
-    ("logistics_rating", "logistics_rating", 15),
-    ("review_content", "review_content", 60),
-    ("sentiment", "sentiment", 11),
-    ("upvotes", "upvotes", 9),
-    ("downvotes", "downvotes", 10),
-    *[(f"image_{index}", f"image_{index}", 20) for index in range(1, 7)],
-    ("image_count", "image_count", 12),
-]
+NUMBER_COLUMNS = {"rating", "product_rating", "seller_rating", "logistics_rating", "upvotes", "downvotes", "image_count"}
+WIDTHS = {"standard_product_name": 36, "review_content": 60, "sales_order_id": 20, "review_id": 20}
 
 
-def export_workbook(data: pd.DataFrame, params: dict[str, Any]) -> bytes:
-    frame = _filter(data, params).sort_values("created_at", ascending=False)
-    columns = [column for column in COLUMNS if column[1] in frame.columns]
+def matching_rows(raw: pd.DataFrame, params: dict[str, Any]) -> pd.DataFrame:
+    """The untouched sheet rows, every column, chosen by the filters the page uses."""
+    raw = raw.drop_duplicates()
+    matching = _filter(prepare_reviews(raw), params).sort_values("created_at", ascending=False)
+    return raw.loc[matching.index]
+
+
+def export_workbook(raw: pd.DataFrame, params: dict[str, Any]) -> bytes:
+    rows = matching_rows(raw, params)
     output = io.BytesIO()
     # Review text is written by customers: never let Excel read it as a formula.
     options = {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False}
     with xlsxwriter.Workbook(output, options) as book:
-        sheet = book.add_worksheet("Consumer Voice")
+        sheet = book.add_worksheet("Consumer_voice_dump")
         header = book.add_format({"bold": True, "bg_color": "#EDF4FC"})
-        day = book.add_format({"num_format": "yyyy-mm-dd"})
-        for position, (title, column, width) in enumerate(columns):
-            sheet.set_column(position, position, width)
+        for position, title in enumerate(rows.columns):
+            sheet.set_column(position, position, WIDTHS.get(title, 15))
             sheet.write_string(0, position, title, header)
-            for row, value in enumerate(frame[column], start=1):
-                if pd.isna(value) or value == "":
+            numbers = pd.to_numeric(rows[title], errors="coerce") if title in NUMBER_COLUMNS else None
+            for row, value in enumerate(rows[title], start=1):
+                if value == "":
                     continue
-                if column == "created_at":
-                    sheet.write_datetime(row, position, value.to_pydatetime(), day)
-                elif isinstance(value, str):
+                if numbers is not None and pd.notna(numbers.iloc[row - 1]):
+                    sheet.write_number(row, position, numbers.iloc[row - 1])
+                else:  # IDs stay text: Excel rounds numbers longer than 15 digits.
                     sheet.write_string(row, position, value)
-                else:
-                    sheet.write_number(row, position, value)
-        sheet.freeze_panes(1, 1)
-        sheet.autofilter(0, 0, len(frame), len(columns) - 1)
+        sheet.freeze_panes(1, 0)
+        sheet.autofilter(0, 0, len(rows), len(rows.columns) - 1)
     return output.getvalue()

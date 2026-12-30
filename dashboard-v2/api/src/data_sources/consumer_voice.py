@@ -50,19 +50,26 @@ class ConsumerVoiceRepository(GoogleSheetsRepository):
         generated_at = datetime.fromtimestamp(self.path.stat().st_mtime, timezone.utc)
         return Snapshot(data=data, generated_at=generated_at, stale=True)
 
+    def _worksheet(self) -> gspread.Worksheet:
+        spreadsheet_id = os.getenv(
+            "CONSUMER_VOICE_GOOGLE_SHEET_ID",
+            "1g0dDuowGUAGYiuIzG8dlKrvnruqMxaYUw_JfURCY0qU",
+        )
+        client = gspread.authorize(self._credentials())
+        return client.open_by_key(spreadsheet_id).worksheet(
+            os.getenv("CONSUMER_VOICE_WORKSHEET", "Consumer_voice_dump")
+        )
+
+    def read_sheet(self) -> pd.DataFrame:
+        """Every column as text, private IDs included. Only the password-protected
+        download may use this; it is read on demand and never cached."""
+        header, *rows = self._worksheet().get_all_values()
+        data = pd.DataFrame(rows, columns=header)
+        return data.loc[:, [bool(name.strip()) for name in header]]
+
     def _load_from_google(self) -> Snapshot:
         try:
-            spreadsheet_id = os.getenv(
-                "CONSUMER_VOICE_GOOGLE_SHEET_ID",
-                "1g0dDuowGUAGYiuIzG8dlKrvnruqMxaYUw_JfURCY0qU",
-            )
-            client = gspread.authorize(self._credentials())
-            sheet = client.open_by_key(spreadsheet_id)
-            raw = pd.DataFrame(
-                sheet.worksheet(
-                    os.getenv("CONSUMER_VOICE_WORKSHEET", "Consumer_voice_dump")
-                ).get_all_records()
-            )
+            raw = pd.DataFrame(self._worksheet().get_all_records())
             return Snapshot(
                 data=self._validate(raw),
                 generated_at=datetime.now(timezone.utc),

@@ -9,7 +9,8 @@ from src.domain.brands import BRAND_ALIASES, PHONE_BRANDS, canonical_brand
 
 
 # Order, review and buyer IDs stay in the sheet: they are dropped on load so no
-# endpoint can return them. comment_id is the public stand-in for review_id.
+# page can show them; only the password-protected download reads them, straight
+# from the sheet. comment_id is the public stand-in for review_id.
 PRIVATE_COLUMNS = ("review_id", "sales_order_id", "user_id")
 
 MISSING = {"", "\\n", "nan", "none", "null"}
