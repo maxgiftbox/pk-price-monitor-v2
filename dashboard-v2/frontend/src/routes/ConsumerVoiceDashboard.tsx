@@ -50,13 +50,26 @@ function Stars({ rating }: { rating: number | null }) {
   return <span aria-label={`${rating} stars`} className="stars">{"★★★★★".slice(0, rating)}<span>{"★★★★★".slice(rating)}</span></span>;
 }
 
+/** The public ID of one review; colleagues look it up in the sheet. Click to copy. */
+function CommentId({ id }: { id?: string | null }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  if (!id) return null;
+  const copy = () => { navigator.clipboard?.writeText(id).then(() => setCopied(true), () => undefined); };
+  return <button type="button" className="comment-id" title="Copy comment ID" aria-label={`Copy comment ID ${id}`} onClick={copy}>{copied ? "Copied" : `ID ${id}`}</button>;
+}
+
 type Review = NonNullable<ConsumerVoiceData["reviews"]>[number];
 
 function ReviewPanel({ review, onClose }: { review: Review; onClose: () => void }) {
   return <SidePanel label={`Review of ${review.productName}`} onClose={onClose}>
     <div className="side-panel-chips"><span>{review.venture}</span><span>{review.brand}</span><span className={review.sentiment}>{sentimentLabel[review.sentiment]}</span></div>
     <h2>{review.productName}</h2>
-    <div className="side-panel-by"><Stars rating={review.rating} />{review.date && <span>{review.date}</span>}<span>Helpful {review.upvotes}</span></div>
+    <div className="side-panel-by"><Stars rating={review.rating} />{review.date && <span>{review.date}</span>}<span>Helpful {review.upvotes}</span><CommentId id={review.commentId} /></div>
     <div className="side-panel-text">{review.review || "No written review"}</div>
     {review.tags.length > 0 && <div className="side-panel-chips">{review.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>}
     {review.images.length > 0 && <div className="side-panel-photos">{review.images.map((image, index) => <a key={image} href={image} target="_blank" rel="noreferrer"><img src={image} alt={`Customer photo ${index + 1} of ${review.images.length}`} /></a>)}</div>}
@@ -66,7 +79,7 @@ function ReviewPanel({ review, onClose }: { review: Review; onClose: () => void 
 /** Click anywhere on the card to read the whole review; the photo strip still scrolls sideways. */
 export function ReviewCard({ review }: { review: Review }) {
   const [open, setOpen] = useState(false);
-  return <article className="review-card">{review.images.length > 0 && <div className="review-images" onClick={() => setOpen(true)}>{review.images.map((image, index) => <img key={image} src={image} alt={`${review.productName} customer photo ${index + 1}`} loading="lazy" />)}</div>}<div className="review-body"><div className="review-top"><Stars rating={review.rating} /><span>{review.date}</span></div><h3 title={review.productName}><button type="button" className="review-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>{review.productName}</button></h3><p>{review.review || "No written review"}</p><div className="review-tags">{review.tags.slice(0, 2).map((tag) => <span key={tag}>{tag}</span>)}</div><footer><span>{review.venture} · {review.brand}</span><span>Helpful {review.upvotes}</span></footer></div>{open && <ReviewPanel review={review} onClose={() => setOpen(false)} />}</article>;
+  return <article className="review-card">{review.images.length > 0 && <div className="review-images" onClick={() => setOpen(true)}>{review.images.map((image, index) => <img key={image} src={image} alt={`${review.productName} customer photo ${index + 1}`} loading="lazy" />)}</div>}<div className="review-body"><div className="review-top"><Stars rating={review.rating} /><span>{review.date}</span></div><h3 title={review.productName}><button type="button" className="review-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>{review.productName}</button></h3><p>{review.review || "No written review"}</p><div className="review-tags">{review.tags.slice(0, 2).map((tag) => <span key={tag}>{tag}</span>)}</div><footer><span>{review.venture} · {review.brand}</span><CommentId id={review.commentId} /><span>Helpful {review.upvotes}</span></footer></div>{open && <ReviewPanel review={review} onClose={() => setOpen(false)} />}</article>;
 }
 
 function MetricCard({ label, value, note, accent }: { label: string; value: string; note: string; accent: string }) {
@@ -183,7 +196,7 @@ export function ConsumerVoiceDashboard() {
           <div className="tag-cloud">{signalsData?.tags?.length ? signalsData.tags.slice(0, 14).map((tag) => <span key={`${tag.label}-${tag.sentiment}`} className={`tag tag-${tag.sentiment}`} style={{ fontSize: `${Math.min(15, 11 + tag.count * 0.22)}px` }}><span>{tag.label}</span><em>{tag.sentiment}</em><b>{tag.count}</b></span>) : <p className="empty">No recurring themes.</p>}</div>
         </article>
         <article className="panel alert-panel"><header><div><span>Action queue</span><h3>Exceptions</h3></div><span className="alert-count">{signalsData?.alerts?.length ?? 0}</span></header>
-          <div className="alert-list">{signalsData?.alerts?.length ? signalsData.alerts.slice(0, 6).map((alert, index) => <div className="alert-row" key={`${alert.productId}-${index}`}><div className="alert-icon">!</div><div><div className="alert-meta"><span>{alert.venture}</span><span>{alert.rating ? `${alert.rating} ★` : "Unrated"}</span><span>{alert.date}</span></div><h3>{alert.productName}</h3><p>{alert.review}</p><div className="reason-list">{alert.reasons.slice(0, 3).map((reason) => <span key={reason}>{reason}</span>)}</div></div></div>) : <p className="empty">No exceptions detected.</p>}</div>
+          <div className="alert-list">{signalsData?.alerts?.length ? signalsData.alerts.slice(0, 6).map((alert, index) => <div className="alert-row" key={`${alert.productId}-${index}`}><div className="alert-icon">!</div><div><div className="alert-meta"><span>{alert.venture}</span><span>{alert.rating ? `${alert.rating} ★` : "Unrated"}</span><span>{alert.date}</span><CommentId id={alert.commentId} /></div><h3>{alert.productName}</h3><p>{alert.review}</p><div className="reason-list">{alert.reasons.slice(0, 3).map((reason) => <span key={reason}>{reason}</span>)}</div></div></div>) : <p className="empty">No exceptions detected.</p>}</div>
         </article>
       </div>}
     </section>

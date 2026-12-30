@@ -173,3 +173,15 @@ def test_market_items_carry_the_full_text_for_the_detail_panel():
         ("5G auction", "Bangladesh sets the spectrum auction date.", "নিলামের তারিখ ঘোষণা"),
         ("Smartphone assembly rose.", "", "Exports did not."),
     ]
+
+
+def test_quoted_negative_review_carries_its_comment_id():
+    consumer = pd.DataFrame(
+        [{**review("2026-11-10", brand="vivo", rating=5), "comment_id": ""}] * 5
+        + [{**review("2026-11-10", brand="realme", product="realme C75", rating=5), "comment_id": ""}] * 3
+        + [{**review("2026-11-10", brand="realme", product="realme C75", rating=1, text="Call audio is bad"), "comment_id": f"PK-0000{i}"} for i in (1, 2)]
+    )
+    result = build_weekly_brief(consumer, pd.DataFrame([post("2026-11-10T00:00:00Z")]), week="2026-W46")
+    realme = next(item for item in result["brands"] if item["key"] == "realme")
+    assert "realme C75 1★ (PK-00001)" in realme["highlight"]
+    assert "PK-00001" in result["executive"][0]["detail"]

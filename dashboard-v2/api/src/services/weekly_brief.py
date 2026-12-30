@@ -182,7 +182,7 @@ def _brand_payloads(consumer: pd.DataFrame, cur_reviews: pd.DataFrame, prev_revi
         likes = pd.to_numeric(cs["likes"], errors="coerce").fillna(0)
         total_likes, top_likes = int(likes.sum()), int(likes.max()) if not likes.empty else 0
         top_posts = [{"summary": _first_sentence(row.content_summary or row.title), "platform": row.platform, "date": pd.Timestamp(row.published_at).date().isoformat(), "likes": int(row.brief_likes), "url": row.source_url} for row in cs.assign(brief_likes=likes).sort_values(["brief_likes", "published_at"], ascending=[False, False]).head(3).itertuples()]
-        negatives = [{"rating": int(row.rating), "sku": row.product_name, "text": _quote(row.review_content, 90)} for row in negative.itertuples()]
+        negatives = [{"rating": int(row.rating), "sku": row.product_name, "comment_id": getattr(row, "comment_id", ""), "text": _quote(row.review_content, 90)} for row in negative.itertuples()]
         negatives.sort(key=lambda review: (not review["text"], review["rating"]))  # quote a review with words first
         sku_cur, sku_prev = Counter(cr["product_name"].fillna("").astype(str)), Counter(pr["product_name"].fillna("").astype(str))
         earlier = consumer[(consumer["brief_brand"] == key) & (pd.to_datetime(consumer["created_at"], errors="coerce").dt.date < start)]
@@ -206,7 +206,7 @@ def _brand_payloads(consumer: pd.DataFrame, cur_reviews: pd.DataFrame, prev_revi
             sentences.append("Mostly non-phone reviews: " + ", ".join(f"{sku['sku']} ({sku['cur']})" for sku in item["sku_stats"][:2]) + ".")
         if len(sentences) < 2 and item["negative_reviews"]:
             review = item["negative_reviews"][0]; quote = _quote(review["text"], 60)
-            sentences.append(f"{item['negative']} negative review{'s' if item['negative'] != 1 else ''}: {review['sku']} {review['rating']}★" + (f", \"{quote}\"." if quote else "."))
+            sentences.append(f"{item['negative']} negative review{'s' if item['negative'] != 1 else ''}: {review['sku']} {review['rating']}★" + (f" ({review['comment_id']})" if review["comment_id"] else "") + (f", \"{quote}\"." if quote else "."))
         if len(sentences) < 2 and lowest is not None and item["avg_rating"] == lowest and lowest < 4.5: sentences.append("Lowest rating this week.")
         if len(sentences) < 2 and item["viral_flag"] and item["top_posts"]:
             post = item["top_posts"][0]; sentences.append(f"One {post['platform']} post on {pd.Timestamp(post['date']).strftime('%-d %b')} shows {item['top_post_likes']:,} likes.")
@@ -345,7 +345,7 @@ def _executive_items(brands: list[dict[str, Any]], country_name: str) -> list[di
         result.append({
             "key": brand["key"], "label": "RISK", "source": "Reviews",
             "title": f"{brand['name']} recorded {brand['negative']} negative review{'s' if brand['negative'] != 1 else ''} this week.",
-            "detail": f"Lowest evidence: {review['sku']} · {review['rating']}★" + (f" · “{quote}”" if quote else ""),
+            "detail": f"Lowest evidence: {review['sku']} · {review['rating']}★" + (f" · {review['comment_id']}" if review["comment_id"] else "") + (f" · “{quote}”" if quote else ""),
             "what_changed": f"{brand['negative']} of {brand['reviews']} reviews were 1–2★ ({brand['negative'] / brand['reviews']:.0%}), against {baseline:.0%} across all brands; average rating {brand['avg_rating']:.2f}.",
             "evidence": f"{brand['negative']} negative review{'s' if brand['negative'] != 1 else ''}; lowest cited item is {review['sku']} at {review['rating']}★.",
             "next_step": "Review the cited buyer feedback and confirm whether the issue repeats by SKU.",
