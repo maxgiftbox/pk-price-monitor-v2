@@ -54,3 +54,13 @@ export type ConsumerVoiceDashboard = {
   }[];
   meta?: ConsumerVoiceMeta;
 };
+
+export type ConsumerVoiceDownload = {
+  password: string;
+  venture: string[];
+  brand: string[];
+  productId: string[];
+  sentiment: string;
+  dateFrom: string | null;
+  dateTo: string | null;
+};

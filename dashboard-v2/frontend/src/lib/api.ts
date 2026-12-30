@@ -4,7 +4,7 @@ import type {
   PricingDashboardResponse,
   TrendResponse,
 } from "../types/pricing";
-import type { ConsumerVoiceDashboard, ConsumerVoiceFilters } from "../types/consumerVoice";
+import type { ConsumerVoiceDashboard, ConsumerVoiceDownload, ConsumerVoiceFilters } from "../types/consumerVoice";
 import type { ProductComparisonResponse, ProductFiltersResponse } from "../types/product";
 import type { SocialDashboard, SocialFilters, SocialGtm, SocialGtmDetail, SocialGtmDetails, SocialRatings } from "../types/socialIntelligence";
 import type { AvailabilityDashboard } from "../types/availability";
@@ -162,6 +162,18 @@ export const consumerVoiceApi = {
   filters: () => request<ConsumerVoiceFilters>("/api/consumer-voice/filters", new URLSearchParams()),
   dashboard: (params: URLSearchParams) =>
     request<ConsumerVoiceDashboard>("/api/consumer-voice/dashboard", params),
+  /** The matching reviews as an Excel file; the server checks the password. */
+  download: async (body: ConsumerVoiceDownload): Promise<Blob> => {
+    const response = await fetch(`${apiBaseUrl}/api/consumer-voice/download`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (response.status === 401) throw new ApiError("Incorrect password.", 401);
+    if (response.status === 501) throw new ApiError("Download is not set up on the server yet.", 501);
+    if (!response.ok) throw new ApiError("Download failed. Please try again shortly.", response.status);
+    return response.blob();
+  },
 };
 
 export const weeklyBriefApi = {
