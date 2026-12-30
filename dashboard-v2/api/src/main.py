@@ -8,7 +8,7 @@ import logging
 import os
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
@@ -742,6 +742,13 @@ class ConsumerVoiceDownload(BaseModel):
     dateTo: date | None = None
 
 
+# The export holds review, order and buyer IDs, so guessing the password must be
+# slow. Counted for everyone together: client addresses can be forged.
+DOWNLOAD_MAX_WRONG_PASSWORDS = 20
+DOWNLOAD_WRONG_PASSWORD_WINDOW_SECONDS = 900
+app.state.download_wrong_passwords = deque()
+
+
 @app.post("/api/consumer-voice/download")
 def consumer_voice_download(body: ConsumerVoiceDownload):
     """The reviews matching the filters as an Excel file. POST keeps the password out of URLs and logs."""
@@ -751,13 +758,29 @@ def consumer_voice_download(body: ConsumerVoiceDownload):
             status_code=501,
             content={"error": {"code": "DOWNLOAD_NOT_CONFIGURED", "message": "Download is not configured."}},
         )
+    wrong = app.state.download_wrong_passwords
+    while wrong and wrong[0] <= time.time() - DOWNLOAD_WRONG_PASSWORD_WINDOW_SECONDS:
+        wrong.popleft()
+    if len(wrong) >= DOWNLOAD_MAX_WRONG_PASSWORDS:
+        return JSONResponse(
+            status_code=429,
+            content={"error": {"code": "TOO_MANY_ATTEMPTS", "message": "Too many wrong passwords."}},
+        )
     if not hmac.compare_digest(body.password.encode(), expected.encode()):
+        wrong.append(time.time())
         return JSONResponse(
             status_code=401,
             content={"error": {"code": "INVALID_PASSWORD", "message": "Incorrect password."}},
         )
-    snapshot = app.state.consumer_voice_repository.get()
-    content = export_workbook(snapshot.data, {
+    try:
+        raw = app.state.consumer_voice_repository.read_sheet()
+    except Exception:
+        logger.exception("Could not read the Consumer Voice sheet for a download")
+        return JSONResponse(
+            status_code=503,
+            content={"error": {"code": "SHEET_UNAVAILABLE", "message": "The sheet is unavailable."}},
+        )
+    content = export_workbook(raw, {
         "venture": body.venture,
         "brand": body.brand,
         "product_id": body.productId,
