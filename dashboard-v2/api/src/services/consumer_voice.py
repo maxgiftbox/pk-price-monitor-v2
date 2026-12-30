@@ -108,6 +108,7 @@ def dashboard(data: pd.DataFrame, params: dict[str, Any]) -> dict[str, Any]:
         if not reasons:
             continue
         alerts.append({
+            "commentId": row.comment_id or None,
             "productId": row.product_id,
             "productName": row.product_name,
             "venture": row.venture,
@@ -131,6 +132,7 @@ def dashboard(data: pd.DataFrame, params: dict[str, Any]) -> dict[str, Any]:
         images = [getattr(row, f"image_{index}") for index in range(1, 7)]
         reviews.append({
             "id": f"{row.product_id}-{row.Index}",
+            "commentId": row.comment_id or None,
             "productId": row.product_id,
             "productName": row.product_name,
             "brand": row.brand,

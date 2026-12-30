@@ -8,6 +8,10 @@ import pandas as pd
 from src.domain.brands import BRAND_ALIASES, PHONE_BRANDS, canonical_brand
 
 
+# Order, review and buyer IDs stay in the sheet: they are dropped on load so no
+# endpoint can return them. comment_id is the public stand-in for review_id.
+PRIVATE_COLUMNS = ("review_id", "sales_order_id", "user_id")
+
 MISSING = {"", "\\n", "nan", "none", "null"}
 
 TOPIC_RULES: dict[str, list[str]] = {
@@ -134,6 +138,8 @@ def _sentiment(rating: float | None, text: str) -> str:
 def prepare_reviews(raw: pd.DataFrame) -> pd.DataFrame:
     data = raw.copy()
     data.columns = [str(column).strip().casefold() for column in data.columns]
+    data = data.drop(columns=[column for column in PRIVATE_COLUMNS if column in data.columns])
+    data["comment_id"] = data["comment_id"].map(_clean_text) if "comment_id" in data.columns else ""
     if "product_name" not in data.columns and "standard_product_name" in data.columns:
         data["product_name"] = data["standard_product_name"]
     if "brand" not in data.columns:

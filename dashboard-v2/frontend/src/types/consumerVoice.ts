@@ -28,6 +28,7 @@ export type ConsumerVoiceDashboard = {
   stars?: { rating: number; count: number }[];
   tags?: { label: string; count: number; sentiment: "positive" | "neutral" | "negative" }[];
   alerts?: {
+    commentId?: string | null;
     productId: string;
     productName: string;
     venture: string;
@@ -38,6 +39,7 @@ export type ConsumerVoiceDashboard = {
   }[];
   reviews?: {
     id: string;
+    commentId?: string | null;
     productId: string;
     productName: string;
     brand: string;

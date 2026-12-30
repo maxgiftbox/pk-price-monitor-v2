@@ -64,8 +64,10 @@ URL, timeout or cache TTL with `ACCESS_ANALYTICS_COUNTRY_LOOKUP_URL`,
 `ACCESS_ANALYTICS_COUNTRY_CACHE_TTL_SECONDS`.
 
 Consumer Voice reads `Consumer_voice_dump` from
-`CONSUMER_VOICE_GOOGLE_SHEET_ID`. Its in-process snapshot refreshes every six
-hours by default. If Google Sheets is temporarily unavailable, the API serves
+`CONSUMER_VOICE_GOOGLE_SHEET_ID`. Its in-process snapshot refreshes every 15
+minutes by default. `review_id`, `sales_order_id` and `user_id` are sensitive and
+are dropped on load; the pages show `comment_id` (one per `review_id`, for example
+`PK-00012`) so a review can be looked up in the sheet. If Google Sheets is temporarily unavailable, the API serves
 the bundled `data/consumer_voice_reviews.csv` snapshot and marks the response
 as stale.
 

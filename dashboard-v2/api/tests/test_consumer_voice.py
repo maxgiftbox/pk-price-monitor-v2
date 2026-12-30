@@ -187,3 +187,27 @@ def test_one_star_review_that_praises_the_product_is_flagged_as_a_mismatch():
     assert not _praises("good")  # one word is not enough
     assert not _praises("Good phone but delivery late")
     assert not _praises("Original product nahi hai, bekar")
+
+
+def test_comment_id_is_shown_and_private_ids_never_leave_the_api(monkeypatch):
+    raw = pd.DataFrame([
+        {"venture": "PK", "create_date_short": "2026-12-01", "user_id": "777000111", "product_id": 1,
+         "standard_product_name": "Samsung Galaxy A07 4/64", "Brand": "Samsung", "rating": 1,
+         "review_content": "Worst phone, heating issue", "sales_order_id": "888000222",
+         "review_id": "999000333", "comment_id": "PK-00001"},
+        {"venture": "PK", "create_date_short": "2026-12-02", "user_id": "777000112", "product_id": 1,
+         "standard_product_name": "Samsung Galaxy A07 4/64", "Brand": "Samsung", "rating": 5,
+         "review_content": "Nice", "sales_order_id": "888000223", "review_id": "999000334", "comment_id": ""},
+    ])
+    data = ConsumerVoiceRepository._validate(raw)
+    assert not {"review_id", "sales_order_id", "user_id"} & set(data.columns)
+    snapshot = Snapshot(data, datetime(2026, 12, 3, tzinfo=timezone.utc))
+    monkeypatch.setitem(app.state._state, "consumer_voice_repository", type("Repo", (), {"get": lambda self: snapshot})())
+    app.state.consumer_voice_cache.clear()
+    response = TestClient(app).get("/api/consumer-voice/dashboard")
+    app.state.consumer_voice_cache.clear()
+    body = response.json()
+    assert body["alerts"][0]["commentId"] == "PK-00001"
+    assert [review["commentId"] for review in body["reviews"]] == [None, "PK-00001"]
+    for private in ("777000", "888000", "999000"):
+        assert private not in response.text

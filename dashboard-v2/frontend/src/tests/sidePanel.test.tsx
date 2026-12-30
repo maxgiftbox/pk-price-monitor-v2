@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import { ReviewCard } from "../routes/ConsumerVoiceDashboard";
 import { Market } from "../routes/WeeklyBriefDashboard";
@@ -30,5 +30,18 @@ describe("detail side panel", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByAltText("Galaxy A17 customer photo 1"));
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("shows the comment ID and copies it without opening the review", async () => {
+    cleanup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const review = { id: "1", commentId: "PK-00012", productId: "1", productName: "Galaxy A17", brand: "Samsung", venture: "PK", date: "2026-12-20", rating: 1, sentiment: "negative" as const, review: "Heating", upvotes: 0, tags: [], images: [] };
+    render(<ReviewCard review={review} />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy comment ID PK-00012" }));
+    expect(writeText).toHaveBeenCalledWith("PK-00012");
+    expect(await screen.findByText("Copied")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    vi.unstubAllGlobals();
   });
 });
