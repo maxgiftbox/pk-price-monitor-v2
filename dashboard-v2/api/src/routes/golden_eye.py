@@ -99,4 +99,19 @@ def dashboard(request: Request, response: Response):
         logger.exception("Could not load the Golden Eye sheet")
         return _error(503, "DATA_SOURCE_UNAVAILABLE", "Golden Eye data is temporarily unavailable.")
     response.headers["Cache-Control"] = "no-store"
-    return {**snapshot.data, "meta": {"loadedAt": snapshot.generated_at.isoformat(), "stale": snapshot.stale}}
+    payload = {key: value for key, value in snapshot.data.items() if key != "covers"}
+    return {**payload, "meta": {"loadedAt": snapshot.generated_at.isoformat(), "stale": snapshot.stale}}
+
+
+@router.get("/covers/{video_id}")
+def cover(video_id: str, request: Request):
+    if not has_access(request):
+        return _error(401, "GOLDEN_EYE_AUTH_REQUIRED", "Golden Eye requires a password.")
+    try:
+        image = request.app.state.golden_eye_repository.get().data["covers"].get(video_id)
+    except Exception:
+        logger.exception("Could not load the Golden Eye sheet")
+        return _error(503, "DATA_SOURCE_UNAVAILABLE", "Golden Eye data is temporarily unavailable.")
+    if image is None:
+        return _error(404, "NO_COVER", "This video has no cover picture.")
+    return Response(image, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})

@@ -155,6 +155,10 @@ variables on the Render service; the module stays closed while either is missing
 - `GOLDEN_EYE_GOOGLE_SHEET_ID`: the spreadsheet with the tabs `videos`,
   `breakdowns` and `insights`, shared with the service account as Viewer.
 
+An optional fourth tab, `cards`, gives each video its display name, intro, price,
+group, `is_product` (yes/no) and `cover`, a small JPEG as base64 text (keep it
+under 32,000 characters, the Excel cell limit). TikTok's own cover links expire, so they are not used.
+
 Login pauses after 20 wrong passwords in 15 minutes. The sheet is re-read every
 15 minutes. Keep video ids as plain text, because Sheets rounds 19-digit numbers.
 This repository is public: never commit the password, the sheet id or sheet data.
