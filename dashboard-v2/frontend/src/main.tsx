@@ -5,6 +5,7 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 
 import { Shell } from './app/Shell';
 import { PricingAccessGate } from './routes/PricingAccessGate';
+import { goldenEyeApi } from './lib/goldenEyeApi';
 import { retryDelayMs, shouldRetryQuery } from './lib/api';
 import { lazyPage } from './lib/lazyPage';
 
@@ -19,6 +20,7 @@ const SocialIntelligenceDashboard = lazyPage(() => import('./routes/SocialIntell
 const AvailabilityDashboard = lazyPage(() => import('./routes/AvailabilityDashboard'), 'AvailabilityDashboard');
 const ProductMapPage = lazyPage(() => import('./routes/ProductMapPage'), 'ProductMapPage');
 const WeeklyBriefDashboard = lazyPage(() => import('./routes/WeeklyBriefDashboard'), 'WeeklyBriefDashboard');
+const GoldenEyePage = lazyPage(() => import('./routes/GoldenEyePage'), 'GoldenEyePage');
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -75,6 +77,15 @@ const router = createBrowserRouter([
       {
         path: '/social-intelligence',
         element: <SocialIntelligenceDashboard />,
+      },
+      {
+        path: '/golden-eye',
+        element: <PricingAccessGate
+          auth={goldenEyeApi}
+          title="Golden Eye"
+          description="This module is in a confidential test phase. Enter its password to continue."
+          buttonLabel="Enter Golden Eye"
+        ><GoldenEyePage /></PricingAccessGate>,
       },
     ],
   },

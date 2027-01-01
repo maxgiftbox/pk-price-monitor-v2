@@ -36,6 +36,8 @@ from src.data_sources.consumer_voice import ConsumerVoiceRepository
 from src.data_sources.availability import AvailabilityRepository
 from src.data_sources.product_features import ProductFeaturesRepository
 from src.data_sources.social_intelligence import SocialIntelligenceRepository
+from src.data_sources.golden_eye import GoldenEyeRepository
+from src.routes.golden_eye import router as golden_eye_router
 from src.services.consumer_voice import dashboard as consumer_voice_dashboard
 from src.services.consumer_voice import filters as consumer_voice_filters
 from src.services.consumer_voice_export import XLSX_MEDIA_TYPE, export_workbook
@@ -96,6 +98,7 @@ TRACKED_DASHBOARD_PATHS = {
     "/weekly-brief",
     "/consumer-voice",
     "/social-intelligence",
+    "/golden-eye",
 }
 
 
@@ -263,6 +266,11 @@ app.state.availability_repository = AvailabilityRepository(
     ttl_seconds=int(os.getenv("AVAILABILITY_CACHE_TTL_SECONDS", "900")),
     initial_load_timeout_seconds=int(os.getenv("AVAILABILITY_INITIAL_LOAD_TIMEOUT_SECONDS", "12")),
 )
+app.state.golden_eye_repository = GoldenEyeRepository(
+    ttl_seconds=int(os.getenv("GOLDEN_EYE_CACHE_TTL_SECONDS", "900")),
+    initial_load_timeout_seconds=int(os.getenv("GOLDEN_EYE_INITIAL_LOAD_TIMEOUT_SECONDS", "12")),
+)
+app.include_router(golden_eye_router)  # before the catch-all page route at the end
 app.state.response_cache = ResponseCache(
     ttl_seconds=int(os.getenv("PRICING_RESPONSE_CACHE_TTL_SECONDS", "900")),
     max_entries=int(os.getenv("PRICING_RESPONSE_CACHE_MAX_ENTRIES", "256")),
@@ -288,6 +296,7 @@ WARM_REPOSITORIES = (
     "consumer_voice_repository",
     "product_repository",
     "social_intelligence_repository",
+    "golden_eye_repository",
 )
 
 

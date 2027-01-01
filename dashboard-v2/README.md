@@ -145,6 +145,20 @@ final Vercel origin and redeploy the API. Verify `/api/health`, then open Price
 Gap Analysis in the deployed frontend and confirm browser requests target the
 Render origin without CORS errors.
 
+## Golden Eye
+
+Golden Eye (`/golden-eye`) shows viral videos and why they worked. It is in a
+confidential test phase, so every data endpoint needs its own password. Set two
+variables on the Render service; the module stays closed while either is missing:
+
+- `GOLDEN_EYE_ACCESS_PASSWORD`: the module password. Changing it signs everyone out.
+- `GOLDEN_EYE_GOOGLE_SHEET_ID`: the spreadsheet with the tabs `videos`,
+  `breakdowns` and `insights`, shared with the service account as Viewer.
+
+Login pauses after 20 wrong passwords in 15 minutes. The sheet is re-read every
+15 minutes. Keep video ids as plain text, because Sheets rounds 19-digit numbers.
+This repository is public: never commit the password, the sheet id or sheet data.
+
 ## Parity and identity
 The framework-neutral domain module safely copies/adapts V1 preparation, `sku_master` primary and unique URL fallback mapping, latest platform-row selection, and gap calculation. No Streamlit formatting was copied. `gapPct` remains `(darazPrice - competitorPrice) / darazPrice`. Alert policy intentionally changes to Green ≤ 0, Orange > 0 and < 0.03, Red ≥ 0.03.
 

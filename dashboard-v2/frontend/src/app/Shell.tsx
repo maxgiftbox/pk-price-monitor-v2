@@ -51,6 +51,7 @@ export function Shell() {
           <NavLink className={navClass} to="/weekly-brief">Weekly Brief</NavLink>
           <NavLink className={navClass} to="/consumer-voice">Consumer Voice</NavLink>
           <NavLink className={navClass} to="/social-intelligence">Social Voice</NavLink>
+          <NavLink className={navClass} to="/golden-eye">Golden Eye</NavLink>
         </nav>
         <ConnectionStatus />
       </div>
