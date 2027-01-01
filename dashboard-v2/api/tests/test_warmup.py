@@ -16,7 +16,7 @@ class FakeRepository:
 def test_startup_warming_starts_every_source_without_blocking_and_survives_failures(monkeypatch):
     names = [
         "repository", "availability_repository", "consumer_voice_repository",
-        "product_repository", "social_intelligence_repository",
+        "product_repository", "social_intelligence_repository", "golden_eye_repository",
     ]
     fakes = {name: FakeRepository(fail=name == "product_repository") for name in names}
     for name, fake in fakes.items():

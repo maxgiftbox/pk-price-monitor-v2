@@ -51,6 +51,10 @@ services:
         sync: false
       - key: CONSUMER_VOICE_DOWNLOAD_PASSWORD
         sync: false
+      - key: GOLDEN_EYE_ACCESS_PASSWORD
+        sync: false
+      - key: GOLDEN_EYE_GOOGLE_SHEET_ID
+        sync: false
       - key: PRICING_SESSION_SECONDS
         value: 28800
       - key: ACCESS_ANALYTICS_GOOGLE_SHEET_ID

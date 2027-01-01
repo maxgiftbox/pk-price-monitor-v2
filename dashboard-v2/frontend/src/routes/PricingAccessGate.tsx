@@ -1,9 +1,15 @@
 import { FormEvent, ReactNode, useEffect, useState } from "react";
 
-import { pricingAuthApi } from "../lib/api";
+import { ApiError, pricingAuthApi } from "../lib/api";
+
+type AccessApi = {
+  status: () => Promise<{ authenticated: boolean }>;
+  login: (password: string) => Promise<unknown>;
+};
 
 type PricingAccessGateProps = {
   children: ReactNode;
+  auth?: AccessApi;
   title?: string;
   description?: string;
   buttonLabel?: string;
@@ -11,6 +17,7 @@ type PricingAccessGateProps = {
 
 export function PricingAccessGate({
   children,
+  auth = pricingAuthApi,
   title = "Pricing Intelligence",
   description = "This page contains sensitive pricing information. Enter the access password to continue.",
   buttonLabel = "Enter Pricing",
@@ -21,20 +28,23 @@ export function PricingAccessGate({
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    pricingAuthApi.status()
+    auth.status()
       .then(({ authenticated }) => setStatus(authenticated ? "open" : "locked"))
       .catch(() => setStatus("locked"));
-  }, []);
+  }, [auth]);
 
   async function unlock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
     setError("");
     try {
-      await pricingAuthApi.login(password);
+      await auth.login(password);
       setStatus("open");
-    } catch {
-      setError("Incorrect password. Please try again.");
+    } catch (reason) {
+      const status = reason instanceof ApiError ? reason.status : undefined;
+      setError(status === 401 ? "Incorrect password. Please try again."
+        : status === 429 ? "Too many wrong passwords. Try again in 15 minutes."
+          : "Could not check the password. Please try again in a minute.");
     } finally {
       setSubmitting(false);
     }
