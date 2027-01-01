@@ -1,5 +1,6 @@
 import base64
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,7 +19,12 @@ VIDEOS = [
 ]
 BREAKDOWNS = [["video_id", "product_short", "why"], [ID, "Sample product", "Sample reason"]]
 INSIGHTS = [["order", "finding", "status", "evidence"], [2, "Second", "", ""], [1, "First", "", ""]]
-TABLES = dict(zip(source.TABS, (VIDEOS, BREAKDOWNS, INSIGHTS)))
+JPEG = b"\xff\xd8\xff-sample"
+CARDS = [
+    ["url", "name", "intro", "price", "group", "is_product", "cover"],
+    [VIDEOS[1][1], "Sample card", "An intro", "Rs 500", "Lifestyle", "yes", base64.b64encode(JPEG).decode()],
+]
+TABLES = dict(zip((*source.TABS, source.CARDS_TAB), (VIDEOS, BREAKDOWNS, INSIGHTS, CARDS)))
 
 
 @pytest.fixture
@@ -52,8 +58,22 @@ def test_data_needs_the_password(client):
     assert len(body["videos"]) == 1 and body["skippedRows"] == 1
     assert body["videos"][0]["video_id"] == ID  # not the rounded number in the sheet
     assert body["videos"][0]["views"] == 12345
+    assert body["videos"][0]["group"] == "Lifestyle"  # the card's group wins
+    assert body["videos"][0]["card"]["is_product"] is True
+    assert "covers" not in body
     assert body["videos"][0]["breakdown"]["product_short"] == "Sample product"
     assert [item["finding"] for item in body["insights"]] == ["First", "Second"]
+
+
+def test_covers_need_the_password_and_must_be_jpeg(client):
+    path = f"/api/golden-eye/covers/{ID}"
+    assert client.get(path).status_code == 401
+    login(client)
+    response = client.get(path)
+    assert response.content == JPEG and response.headers["content-type"] == "image/jpeg"
+    assert client.get(f"/api/golden-eye/covers/{OTHER}").status_code == 404
+    assert source._cover(base64.b64encode(b"<svg onload=x>").decode()) is None
+    assert source._cover("not base64!") is None
 
 
 def test_cookie_works_and_forged_or_expired_tokens_do_not(client):
@@ -97,13 +117,20 @@ def test_sheet_error_returns_503_without_details(client, monkeypatch):
     assert response.status_code == 503 and "secret" not in response.text
 
 
-def test_reads_the_three_tabs_from_google(monkeypatch):
+@pytest.mark.parametrize("has_cards", [True, False])
+def test_reads_the_tabs_from_google(monkeypatch, has_cards):
     monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_JSON", "{}")
     monkeypatch.setenv("GOLDEN_EYE_GOOGLE_SHEET_ID", "sheet-id")
 
+    titles = list(TABLES) if has_cards else list(source.TABS)
+
     class Sheet:
+        def worksheets(self):
+            return [SimpleNamespace(title=title) for title in titles]
+
         def values_batch_get(self, ranges, params):
             assert params == {"valueRenderOption": "UNFORMATTED_VALUE"}
+            assert [name.strip("'") for name in ranges] == titles
             return {"valueRanges": [{"values": TABLES[name.strip("'")]} for name in ranges]}
 
     class Client:
@@ -113,7 +140,8 @@ def test_reads_the_three_tabs_from_google(monkeypatch):
 
     monkeypatch.setattr(source.Credentials, "from_service_account_info", lambda info, scopes: None)
     monkeypatch.setattr(source.gspread, "authorize", lambda credentials: Client())
-    assert source.GoldenEyeRepository().get().data["videos"][0]["account"] == "shop.one"
+    video = source.GoldenEyeRepository().get().data["videos"][0]
+    assert video["account"] == "shop.one" and bool(video["card"]) is has_cards
 
 
 def test_missing_configuration_and_columns_are_reported(monkeypatch):

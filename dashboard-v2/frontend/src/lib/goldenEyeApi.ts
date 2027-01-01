@@ -37,5 +37,6 @@ export const goldenEyeApi = {
     window.sessionStorage.setItem(TOKEN_KEY, result.token);
     return result;
   },
+  coverUrl: (id: string, version: string) => `${baseUrl}/api/golden-eye/covers/${id}?v=${version}`,
   dashboard: () => call<GoldenEyeDashboard>('dashboard'),
 };

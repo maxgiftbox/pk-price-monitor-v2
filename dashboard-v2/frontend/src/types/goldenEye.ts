@@ -9,6 +9,14 @@ export type GoldenEyeBreakdown = {
   to_verify?: Text; confidence?: Text; reuse?: Text; compare_note?: Text; daraz_category?: Text;
 };
 
+export type GoldenEyeCard = {
+  name: Text;
+  intro?: Text;
+  price?: Text;
+  is_product: boolean;
+  cover_version?: string;
+};
+
 export type GoldenEyeVideo = {
   video_id: string;
   url: string;
@@ -27,6 +35,7 @@ export type GoldenEyeVideo = {
   compare_with?: Text;
   data_date?: Text;
   breakdown: GoldenEyeBreakdown | null;
+  card?: GoldenEyeCard | null;
 };
 
 export type GoldenEyeInsight = { finding: string; status: Text; evidence: Text; use_it?: Text; caution?: Text };

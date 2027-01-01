@@ -61,6 +61,7 @@ button, select, input { font: inherit; }
 .topbar nav { display: flex; align-self: stretch; gap: 6px; }
 .nav-link { position: relative; display: flex; align-items: center; padding: 0 16px; color: #6e6e73; text-decoration: none; font-size: 14px; font-weight: 650; }
 .nav-link:hover { color: #1d1d1f; }
+@media (max-width: 1280px) { .topbar-inner { gap: 20px; }.topbar nav { gap: 2px; }.nav-link { padding: 0 9px; white-space: nowrap; } }
 .nav-link.active { color: #2b7bd9; }
 .nav-link.active::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: #2b7bd9; }
 .topbar-status { margin-left: auto; color: #6e6e73; font-size: 12px; display: flex; align-items: center; gap: 8px; }

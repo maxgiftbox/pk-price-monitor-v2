@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { goldenEyeApi } from '../lib/goldenEyeApi';
-import { GoldenEyePage, formatTimes, formatViews } from '../routes/GoldenEyePage';
+import { GoldenEyePage } from '../routes/GoldenEyePage';
+import { formatTimes, formatViews } from '../routes/goldenEyeShared';
 import { PricingAccessGate } from '../routes/PricingAccessGate';
 import type { GoldenEyeDashboard, GoldenEyeVideo } from '../types/goldenEye';
 
@@ -15,34 +16,60 @@ const video = (id: string, extra: Partial<GoldenEyeVideo>): GoldenEyeVideo => ({
 const data: GoldenEyeDashboard = {
   videos: [
     video('1', { views: 50_000, compare_with: '3', breakdown: { video_id: '1', product_short: 'Lamp', why: 'Lights up', storyboard: '0–3s: box: closed | 4s: lit' } }),
-    video('2', { group: 'Fashion', possible_paid_boost: 'yes', title: 'Coat' }),
+    video('2', { group: 'Fashion', possible_paid_boost: 'yes', title: 'Coat', card: { name: 'Winter haul', is_product: false } }),
     video('3', { type: 'normal', breakdown: { video_id: '3', product_short: 'Fan', why: 'No demo' } }),
   ],
   insights: [{ finding: 'Finding one', status: 'Still a theory', evidence: 'Small sample' }],
   skippedRows: 0, meta: { loadedAt: '2026-12-29T00:00:00Z', stale: false },
 };
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
+HTMLDialogElement.prototype.close = function close() { this.open = false; };
+
 const open = (path: string) => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[path]}><GoldenEyePage /></MemoryRouter></QueryClientProvider>);
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); window.sessionStorage.clear(); });
 
 describe('Golden Eye', () => {
-  it('lists only analysed viral videos and opens one with its comparison', async () => {
+  it('shows cards and a product ranking, and opens the same pop-up from both', async () => {
     vi.spyOn(goldenEyeApi, 'dashboard').mockResolvedValue(data);
     open('/golden-eye');
-    fireEvent.click(await screen.findByText('Lamp'));
-    expect(screen.queryByText('Coat')).toBeNull();
-    expect(screen.getByText('box: closed')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Fan' })).toBeTruthy();
+    const row = await screen.findByRole('group', { name: 'General merchandise' });
+    const ranking = screen.getByRole('complementary', { name: 'Product ranking' });
+    expect(within(ranking).queryByText('Winter haul')).toBeNull(); // not a single product
+    expect(screen.queryByText('Fan')).toBeNull(); // ordinary videos are only for comparison
+    fireEvent.click(within(row).getByText('Lamp'));
+    expect(within(screen.getByRole('dialog')).getByText('box: closed')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(within(ranking).getByText('Lamp'));
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Fan'));
+    expect(within(screen.getByRole('dialog')).getByText('Why it stayed ordinary')).toBeTruthy();
   });
 
-  it('filters the library by search and possible paid boosts', async () => {
+  it('filters by category, search and possible paid boosts', async () => {
     vi.spyOn(goldenEyeApi, 'dashboard').mockResolvedValue(data);
-    open('/golden-eye?tab=library');
-    expect(await screen.findByText('2 of 2 videos')).toBeTruthy();
+    open('/golden-eye?group=Fashion');
+    expect(await screen.findByText('Winter haul')).toBeTruthy();
+    expect(screen.queryByText('Lamp')).toBeNull();
     fireEvent.click(screen.getByRole('checkbox'));
-    expect(screen.getByText('1 of 2 videos')).toBeTruthy();
+    expect(screen.getByText(/No videos match/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('link', { name: /All categories/ }));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nothing' } });
     expect(screen.getByText(/No videos match/)).toBeTruthy();
+  });
+
+  it('dragging a row scrolls it without opening a card', async () => {
+    vi.spyOn(goldenEyeApi, 'dashboard').mockResolvedValue(data);
+    open('/golden-eye');
+    const row = await screen.findByRole('group', { name: 'General merchandise' });
+    const pointer = (type: string, clientX: number) => fireEvent(row, Object.assign(new MouseEvent(type, { bubbles: true, clientX, buttons: 1 }), { pointerType: 'mouse' }));
+    pointer('pointerdown', 200);
+    pointer('pointermove', 120);
+    pointer('pointerup', 120);
+    expect(row.scrollLeft).toBe(80);
+    fireEvent.click(within(row).getByText('Lamp'));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('formats large numbers', () => {
