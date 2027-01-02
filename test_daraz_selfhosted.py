@@ -392,9 +392,9 @@ BLOCKED = {"error_message": DARAZ_BLOCKED_ERROR}
 
 
 class DarazRunTests(unittest.TestCase):
-    """Run each crawler's main() against an in-memory sheet and scripted pages."""
+    """Run the crawlers' main() against an in-memory sheet and scripted pages."""
 
-    def run_main(self, module, results):
+    def run_main(self, results):
         """results maps a SKU url to the results returned on each visit (last one repeats)."""
         skus = [
             {"status": "active", "platform": "daraz", "country": "PK", "brand": "Example",
@@ -414,7 +414,7 @@ class DarazRunTests(unittest.TestCase):
             script = results[url]
             return dict(script[min(visits.count(url), len(script)) - 1])
 
-        name = module.__name__
+        name = "daraz_selfhosted"
         patches = [
             patch(f"{name}.get_gspread_client", return_value=client),
             patch(f"{name}.ensure_price_daily_header"),
@@ -422,16 +422,16 @@ class DarazRunTests(unittest.TestCase):
             patch(f"{name}.parse_daraz", side_effect=parse),
             patch(f"{name}.time.sleep"),
             patch(f"{name}.os.makedirs"),
+            patch(f"{name}.launch_chromium"),
+            patch(f"{name}.write_summary"),
         ]
-        if module is daraz_selfhosted:
-            patches += [patch(f"{name}.launch_chromium"), patch(f"{name}.write_summary")]
         output = io.StringIO()
         exit_code = 0
         with contextlib.ExitStack() as stack, contextlib.redirect_stdout(output):
             for item in patches:
                 stack.enter_context(item)
             try:
-                module.main()
+                daraz_selfhosted.main()
             except SystemExit as error:
                 exit_code = error.code
         saved = {item["product_url"]: item for item in price_ws.data()}
@@ -439,7 +439,7 @@ class DarazRunTests(unittest.TestCase):
 
     def test_second_pass_fills_missed_sku_without_adding_a_row(self):
         code, visits, saved, output = self.run_main(
-            daraz_selfhosted, {"a": [PRICE], "slow": [NOT_PARSED, NOT_PARSED, PRICE], "gone": [NOT_FOUND]}
+            {"a": [PRICE], "slow": [NOT_PARSED, NOT_PARSED, PRICE], "gone": [NOT_FOUND]}
         )
         self.assertEqual(code, 0)
         self.assertEqual(visits, ["a", "slow", "slow", "gone", "slow"])
@@ -451,7 +451,7 @@ class DarazRunTests(unittest.TestCase):
 
     def test_low_coverage_fails_the_job_after_saving(self):
         code, _visits, saved, output = self.run_main(
-            daraz_selfhosted, {"a": [PRICE], "b": [NOT_PARSED], "c": [NOT_PARSED]}
+            {"a": [PRICE], "b": [NOT_PARSED], "c": [NOT_PARSED]}
         )
         self.assertEqual(code, 1)
         self.assertEqual(saved["a"]["product_price"], 100)
@@ -459,26 +459,33 @@ class DarazRunTests(unittest.TestCase):
 
     def test_self_hosted_stops_when_blocked_again_after_cooldown(self):
         results = {f"b{number}": [BLOCKED] for number in range(10)}
-        code, visits, saved, _output = self.run_main(daraz_selfhosted, results)
+        code, visits, saved, _output = self.run_main(results)
         self.assertEqual(code, 1)
         self.assertEqual(len(visits), 6)
         self.assertEqual(len(saved), 10)
         self.assertEqual(saved["b9"]["error_message"], DARAZ_SKIPPED_ERROR)
 
-    def test_hosted_crawl_stops_after_three_blocks_even_with_404s_between(self):
-        results = {"b1": [BLOCKED], "g1": [NOT_FOUND], "b2": [BLOCKED], "g2": [NOT_FOUND],
-                   "b3": [BLOCKED], "b4": [BLOCKED], "b5": [BLOCKED]}
-        code, visits, saved, output = self.run_main(scraper, results)
-        self.assertEqual(code, 1)
-        self.assertEqual(visits, ["b1", "g1", "b2", "g2", "b3"])
-        self.assertEqual(saved["b3"]["error_message"], DARAZ_BLOCKED_ERROR)
-        self.assertEqual(saved["b5"]["error_message"], DARAZ_SKIPPED_ERROR)
-        self.assertIn("::error", output)
+    def test_hosted_crawl_leaves_daraz_to_the_self_hosted_runner(self):
+        skus = [
+            {"status": "active", "platform": platform, "country": "PK", "brand": "Example",
+             "model": platform, "memory": "4/128", "product_url": f"https://{platform}.test"}
+            for platform in ("Daraz", "priceoye")
+        ]
+        price_ws = FakeWorksheet([])
+        sku_ws = MagicMock(get_all_records=lambda: skus)
+        client = MagicMock()
+        client.open.return_value.worksheet.side_effect = (
+            lambda tab: sku_ws if tab == scraper.SKU_MASTER_TAB else price_ws
+        )
+        with patch("scraper.get_gspread_client", return_value=client), \
+                patch("scraper.ensure_price_daily_header"), patch("scraper.sync_playwright"), \
+                patch("scraper.os.makedirs"), patch("scraper.parse_daraz") as parse, \
+                patch("scraper.crawl_priceoye_page", return_value=dict(PRICE)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            scraper.main()
 
-    def test_hosted_crawl_with_prices_succeeds(self):
-        code, _visits, saved, _output = self.run_main(scraper, {"a": [PRICE], "gone": [NOT_FOUND]})
-        self.assertEqual(code, 0)
-        self.assertEqual(saved["a"]["product_price"], 100)
+        parse.assert_not_called()
+        self.assertEqual([item["platform"] for item in price_ws.data()], ["priceoye"])
 
 
 if __name__ == "__main__":

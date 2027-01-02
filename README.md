@@ -74,7 +74,8 @@ Features:
 Workflow file: `.github/workflows/crawl.yml`
 
 - Name: **Crawl Price Data**
-- Triggers: `push`, `workflow_dispatch`
+- Triggers: daily schedule, `push`, `workflow_dispatch`
 - Python: `3.11`
 - Installs dependencies and Playwright Chromium
-- Runs `python scraper.py` with `GOOGLE_SERVICE_ACCOUNT_JSON` from GitHub Secrets
+- Runs `python scraper.py` (PriceOye and Pickaboo) with `GOOGLE_SERVICE_ACCOUNT_JSON` from GitHub Secrets
+- Runs `daraz_selfhosted.py` (Daraz) on the self-hosted Mac, which must be on and online

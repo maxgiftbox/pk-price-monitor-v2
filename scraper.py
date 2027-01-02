@@ -1290,7 +1290,6 @@ DARAZ_PRICE_POLL_MS = 500
 DARAZ_BLOCK_SELECTOR = "iframe[src*='/punish/']"
 DARAZ_BLOCKED_ERROR = "Blocked by Daraz (unusual traffic); crawl not bypassed"
 DARAZ_SKIPPED_ERROR = "Skipped: Daraz blocked this run (unusual traffic)"
-DARAZ_BLOCK_LIMIT = 3
 DARAZ_MIN_SUCCESS_RATE = float(os.getenv("DARAZ_MIN_SUCCESS_RATE", "80"))
 DARAZ_PRICE_FAIL_ARTIFACT_COUNT = 0
 DARAZ_PRICE_FAIL_ARTIFACT_LIMIT = 5
@@ -1986,8 +1985,13 @@ def main() -> None:
         print("No SKU rows found in sku_master.")
         return
 
+    # Daraz is crawled by daraz_selfhosted.py on the self-hosted runner, because it
+    # often blocks GitHub's servers.
     active_rows = [
-        row for row in sku_records if str(row.get("status", "")).strip().lower() == "active"
+        row
+        for row in sku_records
+        if str(row.get("status", "")).strip().lower() == "active"
+        and str(row.get("platform", "")).strip().lower() != "daraz"
     ]
 
     if not active_rows:
@@ -2036,7 +2040,6 @@ def main() -> None:
                 "Upgrade-Insecure-Requests": "1",
             },
         )
-        daraz_blocks_in_a_row = 0
         for row in active_rows:
             product_url = str(row.get("product_url", "")).strip()
             platform = str(row.get("platform", "")).strip().lower()
@@ -2080,25 +2083,6 @@ def main() -> None:
                         "model": str(row.get("model", "")).strip(),
                     },
                 )
-            elif platform == "daraz" and daraz_blocks_in_a_row >= DARAZ_BLOCK_LIMIT:
-                crawl_result = {"stock_status": "unknown", "error_message": DARAZ_SKIPPED_ERROR}
-            elif platform == "daraz":
-                crawl_result = parse_daraz(
-                    context,
-                    product_url,
-                    debug_identity={
-                        "country": str(row.get("country", "")).strip(),
-                        "brand": str(row.get("brand", "")).strip(),
-                        "model": str(row.get("model", "")).strip(),
-                    },
-                )
-                if crawl_result.get("error_message") == DARAZ_BLOCKED_ERROR:
-                    daraz_blocks_in_a_row += 1
-                    if daraz_blocks_in_a_row >= DARAZ_BLOCK_LIMIT:
-                        print("[DARAZ] Blocked repeatedly; skipping the remaining Daraz SKUs.")
-                elif crawl_result.get("product_price"):
-                    # Not reset by 404 pages: those load even while prices are blocked.
-                    daraz_blocks_in_a_row = 0
             else:
                 crawl_result = {
                     "product_price": "",
@@ -2139,17 +2123,6 @@ def main() -> None:
         f"{counts['replaced']} replaced, {counts['filled']} filled, "
         f"{counts['kept']} kept earlier price, {counts['appended']} appended."
     )
-
-    # Checked last, so every price that was found is already saved.
-    daraz_rows = [row for row in output_rows if str(row["platform"]).strip().lower() == "daraz"]
-    problem = daraz_success_problem(
-        success=sum(price_daily_has_price(row) for row in daraz_rows),
-        unavailable=sum("PDP unavailable" in str(row["error_message"]) for row in daraz_rows),
-        total=len(daraz_rows),
-    )
-    if problem:
-        print(f"::error title=Daraz price crawl::{problem}. Other platforms were saved normally.")
-        raise SystemExit(1)
 
 
 if __name__ == "__main__":

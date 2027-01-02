@@ -2,6 +2,11 @@ name: Daraz Self-hosted Production Pilot
 
 on:
   workflow_dispatch:
+  # Called by crawl.yml, so Daraz runs with every Crawl Price Data run.
+  workflow_call:
+    secrets:
+      GOOGLE_SERVICE_ACCOUNT_JSON:
+        required: true
 
 jobs:
   crawl-daraz:
@@ -38,7 +43,8 @@ jobs:
         env:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
         run: |
-          /opt/homebrew/bin/python3.11 daraz_selfhosted.py
+          # Keep the Mac awake until the crawl ends.
+          /usr/bin/caffeinate -dimsu /opt/homebrew/bin/python3.11 daraz_selfhosted.py
 
       - name: Upload Daraz self-hosted debug artifacts
         if: always()
